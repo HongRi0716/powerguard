@@ -1,0 +1,34 @@
+# 跟踪器配置示例
+
+# 选项 1: ByteTrack (默认，轻量级)
+bytetrack:
+  type: "bytetrack"
+  track_activation_threshold: 0.25
+  lost_track_buffer: 30
+  minimum_matching_threshold: 0.8
+  frame_rate: 30
+  device: "cuda"
+
+# 选项 2: DeAOT (视频目标跟踪)
+deaot:
+  type: "deaot"
+  checkpoint_path: "data/checkpoints/R50_DeAOTL_PRE_YTB_DAV.pth"
+  device: "cuda"
+
+# 选项 3: SAM2 (分割+跟踪)
+sam2:
+  type: "sam2"
+  model_type: "sam2.1_hiera_base_plus"
+  checkpoint_path: "data/checkpoints/sam2.1_hiera_base_plus.pt"
+  device: "cuda"
+
+# 使用说明：
+# 1. ByteTrack: 轻量级，实时性能好，适合多目标跟踪
+# 2. DeAOT: 视频目标跟踪，需要预训练权重
+# 3. SAM2: 分割+跟踪，精度高但计算量大
+#
+# 在 app_config.yaml 中选择使用哪个配置：
+# tracker:
+#   type: "bytetrack"  # 或 "deaot", "sam2"
+#   ...相应配置...
+

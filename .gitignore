@@ -1,0 +1,66 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Virtual Environment
+venv/
+ENV/
+env/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# 模型权重和大文件
+*.pth
+*.pt
+*.onnx
+*.pkl
+*.bin
+*.safetensors
+
+# 数据文件
+data/checkpoints/
+data/events/*.json
+data/faces/known/
+data/faces/*.jpg
+data/faces/*.png
+
+# 日志
+logs/
+*.log
+
+# 临时文件
+*.tmp
+.DS_Store
+Thumbs.db
+
+# 配置文件（可选）
+# configs/app_config.yaml
+
+# 输出文件
+output/
+results/
+img_logs/
+

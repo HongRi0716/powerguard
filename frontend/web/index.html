@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PowerGuard V2 - 智能视频监控系统</title>
+    <link rel="stylesheet" href="css/main.css" />
+    <link rel="stylesheet" href="css/dashboard.css" />
+  </head>
+  <body>
+    <div id="appNavbar"></div>
+    <!-- 主内容区 -->
+    <main class="main-content">
+      <!-- 统计卡片 -->
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-icon">👥</div>
+          <div class="stat-info">
+            <h3 class="stat-value" id="totalPersons">0</h3>
+            <p class="stat-label">已注册人员</p>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon">🗺️</div>
+          <div class="stat-info">
+            <h3 class="stat-value" id="totalZones">0</h3>
+            <p class="stat-label">监控区域</p>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon">⚠️</div>
+          <div class="stat-info">
+            <h3 class="stat-value" id="totalEvents">0</h3>
+            <p class="stat-label">今日事件</p>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon">📹</div>
+          <div class="stat-info">
+            <h3 class="stat-value" id="activeCameras">0</h3>
+            <p class="stat-label">活动摄像头</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- 最近事件 -->
+      <div class="section-container">
+        <div class="section-header">
+          <h2>🔔 最近事件</h2>
+          <button class="btn-secondary" onclick="refreshEvents()">刷新</button>
+        </div>
+        <div class="events-list" id="eventsList">
+          <div class="empty-state">
+            <p>暂无事件记录</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- 快速操作 -->
+      <div class="section-container">
+        <div class="section-header">
+          <h2>🚀 快速操作</h2>
+        </div>
+        <div class="quick-actions">
+          <a href="pages/tracking_interface.html" class="action-card">
+            <div class="action-icon">📹</div>
+            <h3>开始监控</h3>
+            <p>启动实时视频监控</p>
+          </a>
+          <a href="pages/face_management.html" class="action-card">
+            <div class="action-icon">➕</div>
+            <h3>添加人员</h3>
+            <p>注册新的人脸信息</p>
+          </a>
+          <a href="pages/zone_management.html" class="action-card">
+            <div class="action-icon">🗺️</div>
+            <h3>配置区域</h3>
+            <p>设置监控区域和权限</p>
+          </a>
+          <a href="pages/event_log.html" class="action-card">
+            <div class="action-icon">📊</div>
+            <h3>查看报告</h3>
+            <p>分析事件和统计数据</p>
+          </a>
+        </div>
+      </div>
+    </main>
+
+    <script type="module" src="js/navbar.js"></script>
+    <script src="js/api.js"></script>
+    <script src="js/dashboard.js"></script>
+  </body>
+</html>

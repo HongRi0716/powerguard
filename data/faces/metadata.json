@@ -1,0 +1,14 @@
+{
+  "joe": {
+    "authorized_zones": [],
+    "registration_time": "2025-11-07 20:08:23",
+    "role": "default",
+    "name": "joe"
+  },
+  "trump": {
+    "authorized_zones": [],
+    "registration_time": "2025-11-07 20:12:40",
+    "role": "default",
+    "name": "trump"
+  }
+}

@@ -1,0 +1,216 @@
+<!-- 统一导航栏组件 -->
+<nav class="top-nav">
+  <div class="nav-brand">
+    <h1>⚡ PowerGuard V2</h1>
+    <span class="version">智能视频监控系统</span>
+  </div>
+  <div class="nav-menu">
+    <a href="../index.html" class="nav-item" data-page="dashboard">
+      <span class="icon">📊</span>
+      <span>控制台</span>
+    </a>
+    <a href="video_monitor.html" class="nav-item" data-page="video">
+      <span class="icon">📹</span>
+      <span>视频监控</span>
+    </a>
+    <a href="interactive_tracking.html" class="nav-item" data-page="tracking">
+      <span class="icon">🎯</span>
+      <span>交互跟踪</span>
+    </a>
+    <a href="face_management.html" class="nav-item" data-page="face">
+      <span class="icon">👤</span>
+      <span>人员管理</span>
+    </a>
+    <a href="zone_management.html" class="nav-item" data-page="zone">
+      <span class="icon">🗺️</span>
+      <span>区域管理</span>
+    </a>
+    <a href="event_log.html" class="nav-item" data-page="event">
+      <span class="icon">📋</span>
+      <span>事件日志</span>
+    </a>
+    <a href="rule_management.html" class="nav-item" data-page="rule">
+      <span class="icon">⚙️</span>
+      <span>规则管理</span>
+    </a>
+  </div>
+  <div class="nav-status">
+    <div class="status-indicator">
+      <span class="status-dot active" id="statusDot"></span>
+      <span id="statusText">系统正常</span>
+    </div>
+    <button class="btn-icon" onclick="toggleTheme()" title="切换主题">
+      🌓
+    </button>
+  </div>
+</nav>
+
+<style>
+  .top-nav {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: white;
+    padding: 0 30px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+    position: sticky;
+    top: 0;
+    z-index: 1000;
+    height: 70px;
+  }
+
+  .nav-brand h1 {
+    font-size: 24px;
+    margin: 0;
+    font-weight: 700;
+  }
+
+  .nav-brand .version {
+    font-size: 12px;
+    opacity: 0.9;
+    display: block;
+    margin-top: 2px;
+  }
+
+  .nav-menu {
+    display: flex;
+    gap: 5px;
+    flex: 1;
+    justify-content: center;
+  }
+
+  .nav-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 15px;
+    border-radius: 8px;
+    text-decoration: none;
+    color: white;
+    transition: all 0.3s;
+    font-size: 14px;
+    white-space: nowrap;
+  }
+
+  .nav-item:hover {
+    background: rgba(255, 255, 255, 0.2);
+    transform: translateY(-2px);
+  }
+
+  .nav-item.active {
+    background: rgba(255, 255, 255, 0.25);
+    font-weight: 600;
+  }
+
+  .nav-item .icon {
+    font-size: 18px;
+  }
+
+  .nav-status {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+  }
+
+  .status-indicator {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: rgba(255, 255, 255, 0.15);
+    padding: 8px 15px;
+    border-radius: 20px;
+    font-size: 13px;
+  }
+
+  .status-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #ffc107;
+    animation: pulse 2s infinite;
+  }
+
+  .status-dot.active {
+    background: #4caf50;
+  }
+
+  @keyframes pulse {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.5;
+    }
+  }
+
+  .btn-icon {
+    background: rgba(255, 255, 255, 0.2);
+    border: none;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    font-size: 20px;
+    cursor: pointer;
+    transition: all 0.3s;
+  }
+
+  .btn-icon:hover {
+    background: rgba(255, 255, 255, 0.3);
+    transform: scale(1.1);
+  }
+
+  @media (max-width: 1200px) {
+    .nav-item span:not(.icon) {
+      display: none;
+    }
+  }
+
+  @media (max-width: 768px) {
+    .top-nav {
+      padding: 0 15px;
+    }
+    .nav-brand h1 {
+      font-size: 18px;
+    }
+    .nav-brand .version {
+      display: none;
+    }
+  }
+</style>
+
+<script>
+  // 自动高亮当前页面
+  (function () {
+    const currentPage = window.location.pathname
+      .split("/")
+      .pop()
+      .replace(".html", "");
+    const navItems = document.querySelectorAll(".nav-item");
+    navItems.forEach((item) => {
+      const page = item.getAttribute("data-page");
+      if (
+        currentPage === page ||
+        (currentPage === "" && page === "dashboard")
+      ) {
+        item.classList.add("active");
+      }
+    });
+  })();
+
+  // 主题切换
+  function toggleTheme() {
+    const html = document.documentElement;
+    const currentTheme = html.getAttribute("data-theme");
+    const newTheme = currentTheme === "dark" ? "light" : "dark";
+    html.setAttribute("data-theme", newTheme);
+    localStorage.setItem("theme", newTheme);
+  }
+
+  // 加载保存的主题
+  (function () {
+    const savedTheme = localStorage.getItem("theme") || "light";
+    document.documentElement.setAttribute("data-theme", savedTheme);
+  })();
+</script>

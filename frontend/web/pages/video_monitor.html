@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>视频监控 - PowerGuard V2</title>
+    <link rel="stylesheet" href="../css/main.css" />
+    <style>
+      .video-container {
+        position: relative;
+        width: 100%;
+        background: #000;
+        border-radius: var(--border-radius);
+        overflow: hidden;
+      }
+
+      .video-canvas {
+        width: 100%;
+        display: block;
+      }
+
+      .control-panel {
+        background: var(--bg-primary);
+        padding: var(--spacing-lg);
+        border-radius: var(--border-radius);
+        margin-bottom: var(--spacing-lg);
+      }
+
+      .control-row {
+        display: flex;
+        gap: var(--spacing-md);
+        margin-bottom: var(--spacing-md);
+        align-items: center;
+      }
+
+      .control-row label {
+        min-width: 100px;
+        font-weight: 500;
+      }
+
+      .control-row input[type="text"],
+      .control-row input[type="number"],
+      .control-row select {
+        flex: 1;
+        padding: var(--spacing-sm);
+        border: 1px solid var(--border-color);
+        border-radius: var(--border-radius);
+      }
+
+      .checkbox-group {
+        display: flex;
+        gap: var(--spacing-lg);
+      }
+
+      .checkbox-item {
+        display: flex;
+        align-items: center;
+        gap: var(--spacing-xs);
+      }
+
+      .detection-results {
+        background: var(--bg-secondary);
+        padding: var(--spacing-md);
+        border-radius: var(--border-radius);
+        max-height: 300px;
+        overflow-y: auto;
+      }
+
+      .detection-item {
+        background: var(--bg-primary);
+        padding: var(--spacing-sm);
+        margin-bottom: var(--spacing-sm);
+        border-radius: var(--border-radius);
+        font-size: 12px;
+        border-left: 3px solid transparent;
+      }
+
+      .detection-item[style*="color: #ff4444"] {
+        border-left-color: #ff4444;
+        background: rgba(255, 68, 68, 0.1);
+      }
+
+      .detection-item[style*="color: #00aa00"] {
+        border-left-color: #00aa00;
+        background: rgba(0, 170, 0, 0.1);
+      }
+    </style>
+  </head>
+  <body>
+    <div id="appNavbar"></div>
+    <main class="main-content">
+      <div class="section-container">
+        <div class="section-header">
+          <h2>📹 实时视频监控</h2>
+        </div>
+
+        <!-- 控制面板 -->
+        <div class="control-panel">
+          <div class="control-row">
+            <label>视频源：</label>
+            <input type="file" id="videoInput" accept="image/*,video/*" />
+            <button class="btn btn-primary" onclick="loadVideo()">加载</button>
+          </div>
+
+          <div class="control-row">
+            <label>检测提示：</label>
+            <input
+              type="text"
+              id="textPrompt"
+              value="person"
+              placeholder="例如: person, car"
+            />
+          </div>
+
+          <div class="control-row">
+            <label>检测阈值：</label>
+            <input
+              type="number"
+              id="threshold"
+              min="0"
+              max="1"
+              step="0.05"
+              value="0.3"
+            />
+          </div>
+
+          <div class="control-row">
+            <label>启用功能：</label>
+            <div class="checkbox-group">
+              <div class="checkbox-item">
+                <input type="checkbox" id="enableFace" checked />
+                <label for="enableFace">人脸识别</label>
+              </div>
+              <div class="checkbox-item">
+                <input type="checkbox" id="enableZone" checked />
+                <label for="enableZone">区域监控</label>
+              </div>
+              <div class="checkbox-item">
+                <input type="checkbox" id="enableEvent" checked />
+                <label for="enableEvent">事件检测</label>
+              </div>
+            </div>
+          </div>
+
+          <div class="control-row">
+            <button class="btn btn-success" onclick="startDetection()">
+              开始检测
+            </button>
+            <button class="btn btn-danger" onclick="stopDetection()">
+              停止
+            </button>
+            <button class="btn btn-secondary" onclick="resetTracker()">
+              重置跟踪器
+            </button>
+          </div>
+
+          <div
+            class="control-row"
+            style="
+              background: var(--bg-secondary);
+              padding: var(--spacing-sm);
+              border-radius: var(--border-radius);
+            "
+          >
+            <div
+              style="
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+              "
+            >
+              <div>
+                <strong>当前配置：</strong>
+                <span id="trackerInfo" style="color: var(--text-secondary)"
+                  >跟踪器: 加载中...</span
+                >
+              </div>
+              <button
+                class="btn btn-sm btn-secondary"
+                onclick="refreshTrackerInfo()"
+                style="padding: 4px 8px; font-size: 12px"
+              >
+                🔄 刷新
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 视频显示区 -->
+        <div class="video-container">
+          <canvas id="videoCanvas" class="video-canvas"></canvas>
+        </div>
+
+        <!-- 检测结果 -->
+        <div class="section-container mt-2">
+          <div class="section-header">
+            <h2>检测结果</h2>
+            <span id="detectionCount">检测到: 0 个目标</span>
+          </div>
+          <div class="detection-results" id="detectionResults">
+            <div class="empty-state">
+              <p>等待检测...</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <script type="module" src="../js/navbar.js"></script>
+    <script src="../js/api.js"></script>
+    <script>
+      let currentImage = null;
+
+      // 页面加载时显示跟踪器信息
+      document.addEventListener("DOMContentLoaded", refreshTrackerInfo);
+
+      async function refreshTrackerInfo() {
+        try {
+          const [configRes, statusRes] = await Promise.all([
+            api.getTrackerConfig(),
+            api.getTrackerStatus(),
+          ]);
+
+          const trackerType = configRes.config.type || "bytetrack";
+          const isActive = statusRes.tracker_status.is_active;
+          const params = configRes.config.params;
+
+          const displayName =
+            {
+              bytetrack: "ByteTrack",
+              deaot: "DeAOT",
+              sam2: "SAM2",
+            }[trackerType] || trackerType.toUpperCase();
+
+          document.getElementById("trackerInfo").innerHTML = `
+            跟踪器: <strong>${displayName}</strong> 
+            | 状态: <span style="color: ${isActive ? "#00aa00" : "#ff4444"}">${
+            isActive ? "活动" : "未激活"
+          }</span>
+            | 检测阈值: ${params.track_activation_threshold}
+            | 缓冲帧数: ${params.lost_track_buffer}
+          `;
+        } catch (error) {
+          console.error("获取跟踪器信息失败:", error);
+          document.getElementById("trackerInfo").textContent =
+            "跟踪器: 加载失败";
+        }
+      }
+
+      async function loadVideo() {
+        const input = document.getElementById("videoInput");
+        const file = input.files[0];
+
+        if (!file) {
+          alert("请选择一个文件");
+          return;
+        }
+
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onload = () => {
+            currentImage = img;
+            drawImage(img);
+          };
+          img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+      }
+
+      function drawImage(img) {
+        const canvas = document.getElementById("videoCanvas");
+        const ctx = canvas.getContext("2d");
+
+        canvas.width = img.width;
+        canvas.height = img.height;
+        ctx.drawImage(img, 0, 0);
+      }
+
+      async function startDetection() {
+        const input = document.getElementById("videoInput");
+        const file = input.files[0];
+
+        if (!file) {
+          alert("请先加载视频或图像");
+          return;
+        }
+
+        const config = {
+          textPrompt: document.getElementById("textPrompt").value,
+          threshold: parseFloat(document.getElementById("threshold").value),
+          enableFace: document.getElementById("enableFace").checked,
+          enableZone: document.getElementById("enableZone").checked,
+          enableEvent: document.getElementById("enableEvent").checked,
+        };
+
+        try {
+          const result = await api.processFrame(file, config);
+          displayResults(result);
+        } catch (error) {
+          alert("检测失败: " + error.message);
+        }
+      }
+
+      function displayResults(result) {
+        const detectionCount = document.getElementById("detectionCount");
+        const detectionResults = document.getElementById("detectionResults");
+
+        detectionCount.textContent = `检测到: ${result.detection_count} 个目标`;
+
+        if (result.detection_count === 0) {
+          detectionResults.innerHTML =
+            '<div class="empty-state"><p>未检测到目标</p></div>';
+          // 仍然绘制区域（如果有）
+          drawDetections([], result.zones || []);
+          return;
+        }
+
+        const html = result.detections
+          .map((det, idx) => {
+            // 判断授权状态
+            let statusIcon = "";
+            let statusClass = "";
+            if (det.zone_authorization) {
+              const hasUnauthorized = Object.values(
+                det.zone_authorization
+              ).some((auth) => !auth);
+              if (hasUnauthorized) {
+                statusIcon = "🚫";
+                statusClass = "style='color: #ff4444; font-weight: bold;'";
+              } else {
+                statusIcon = "✅";
+                statusClass = "style='color: #00aa00;'";
+              }
+            }
+
+            return `
+                <div class="detection-item" ${statusClass}>
+                    ${statusIcon} <strong>目标 ${idx + 1}</strong>
+                    ${det.tracker_id ? ` | ID: ${det.tracker_id}` : ""}
+                    ${det.class_name ? ` | 类别: ${det.class_name}` : ""}
+                    ${
+                      det.confidence
+                        ? ` | 置信度: ${(det.confidence * 100).toFixed(1)}%`
+                        : ""
+                    }
+                    ${det.face_id ? ` | 👤 ${det.face_id}` : ""}
+                    ${
+                      det.zones && det.zones.length > 0
+                        ? ` | 📍 ${det.zones.join(", ")}`
+                        : ""
+                    }
+                    ${
+                      det.zone_authorization
+                        ? ` | 授权: ${Object.entries(det.zone_authorization)
+                            .map(
+                              ([zone, auth]) => `${zone}(${auth ? "✓" : "✗"})`
+                            )
+                            .join(", ")}`
+                        : ""
+                    }
+                </div>
+              `;
+          })
+          .join("");
+
+        detectionResults.innerHTML = html;
+
+        // 在画布上绘制检测框、掩码和区域
+        drawDetections(result.detections, result.zones || []);
+      }
+
+      function drawDetections(detections, zones = []) {
+        if (!currentImage) return;
+
+        const canvas = document.getElementById("videoCanvas");
+        const ctx = canvas.getContext("2d");
+
+        // 重绘原图
+        ctx.drawImage(currentImage, 0, 0);
+
+        // 1. 绘制区域（多边形）
+        if (zones && zones.length > 0) {
+          zones.forEach((zone) => {
+            if (zone.polygon && zone.polygon.length > 0) {
+              ctx.beginPath();
+              ctx.moveTo(zone.polygon[0][0], zone.polygon[0][1]);
+              for (let i = 1; i < zone.polygon.length; i++) {
+                ctx.lineTo(zone.polygon[i][0], zone.polygon[i][1]);
+              }
+              ctx.closePath();
+
+              // 半透明填充
+              ctx.fillStyle = "rgba(255, 165, 0, 0.2)";
+              ctx.fill();
+
+              // 区域边界
+              ctx.strokeStyle = "rgba(255, 165, 0, 0.8)";
+              ctx.lineWidth = 2;
+              ctx.stroke();
+
+              // 区域名称
+              const centerX =
+                zone.polygon.reduce((sum, p) => sum + p[0], 0) /
+                zone.polygon.length;
+              const centerY =
+                zone.polygon.reduce((sum, p) => sum + p[1], 0) /
+                zone.polygon.length;
+              ctx.fillStyle = "#FFA500";
+              ctx.font = "bold 16px Arial";
+              ctx.fillText(zone.name || "区域", centerX, centerY);
+            }
+          });
+        }
+
+        // 2. 绘制分割掩码（如果有）
+        detections.forEach((det) => {
+          if (det.mask) {
+            // 如果后端返回 mask（RLE 或 polygon 格式）
+            drawMask(ctx, det.mask, det.box);
+          }
+        });
+
+        // 3. 绘制检测框和标签
+        detections.forEach((det, idx) => {
+          const [x1, y1, x2, y2] = det.box;
+
+          // 根据授权状态决定颜色
+          let boxColor = "#00ff00"; // 默认绿色
+          let bgColor = "rgba(0, 255, 0, 0.8)";
+
+          if (det.zone_authorization) {
+            // 检查是否有未授权的区域
+            const hasUnauthorized = Object.values(det.zone_authorization).some(
+              (auth) => !auth
+            );
+            if (hasUnauthorized) {
+              boxColor = "#ff0000"; // 未授权 - 红色
+              bgColor = "rgba(255, 0, 0, 0.8)";
+            }
+          }
+
+          // 绘制检测框
+          ctx.strokeStyle = boxColor;
+          ctx.lineWidth = 3;
+          ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
+
+          // 构建标签文本
+          let labels = [];
+          if (det.tracker_id) labels.push(`ID:${det.tracker_id}`);
+          if (det.face_id) labels.push(det.face_id);
+          if (det.class_name) labels.push(det.class_name);
+          if (det.confidence)
+            labels.push(`${(det.confidence * 100).toFixed(0)}%`);
+
+          // 添加区域信息
+          if (det.zones && det.zones.length > 0) {
+            labels.push(`📍${det.zones.join(",")}`);
+          }
+
+          // 添加授权状态
+          if (det.zone_authorization) {
+            const unauthorized = Object.entries(det.zone_authorization)
+              .filter(([zone, auth]) => !auth)
+              .map(([zone, _]) => zone);
+            if (unauthorized.length > 0) {
+              labels.push(`🚫未授权`);
+            }
+          }
+
+          const label = labels.join(" | ");
+
+          if (label) {
+            // 计算标签尺寸
+            ctx.font = "14px Arial";
+            const metrics = ctx.measureText(label);
+            const labelWidth = metrics.width + 10;
+            const labelHeight = 20;
+
+            // 绘制标签背景
+            ctx.fillStyle = bgColor;
+            ctx.fillRect(x1, y1 - labelHeight, labelWidth, labelHeight);
+
+            // 绘制标签文本
+            ctx.fillStyle = "#fff";
+            ctx.font = "bold 14px Arial";
+            ctx.fillText(label, x1 + 5, y1 - 5);
+          }
+        });
+      }
+
+      /**
+       * 绘制分割掩码
+       */
+      function drawMask(ctx, mask, box) {
+        // 如果 mask 是 polygon 格式
+        if (mask.polygon && mask.polygon.length > 0) {
+          ctx.beginPath();
+          ctx.moveTo(mask.polygon[0][0], mask.polygon[0][1]);
+          for (let i = 1; i < mask.polygon.length; i++) {
+            ctx.lineTo(mask.polygon[i][0], mask.polygon[i][1]);
+          }
+          ctx.closePath();
+          ctx.fillStyle = "rgba(0, 255, 0, 0.3)";
+          ctx.fill();
+        }
+        // 如果 mask 是二值图（base64）
+        else if (mask.data) {
+          const img = new Image();
+          img.onload = () => {
+            ctx.globalAlpha = 0.4;
+            ctx.drawImage(
+              img,
+              box[0],
+              box[1],
+              box[2] - box[0],
+              box[3] - box[1]
+            );
+            ctx.globalAlpha = 1.0;
+          };
+          img.src = `data:image/png;base64,${mask.data}`;
+        }
+      }
+
+      async function resetTracker() {
+        if (!confirm("确定要重置跟踪器吗？这将清除所有跟踪状态。")) {
+          return;
+        }
+
+        try {
+          await api.resetTracker();
+          alert("跟踪器已重置");
+          await refreshTrackerInfo();
+        } catch (error) {
+          alert("重置失败: " + error.message);
+        }
+      }
+
+      function stopDetection() {
+        // 停止检测逻辑
+        console.log("检测已停止");
+      }
+    </script>
+  </body>
+</html>

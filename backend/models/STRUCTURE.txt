@@ -1,0 +1,133 @@
+PowerGuard V2 - Models 目录结构
+=====================================
+
+📁 models/
+│
+├── 📄 __init__.py                          # 统一导出接口
+├── 📄 README.md                            # 模块文档
+├── 📄 REORGANIZATION_SUMMARY.md            # 重组总结
+├── 📄 STRUCTURE.txt                        # 本文件
+│
+├── 🎯 detection/                           # 检测模型
+│   ├── 📄 __init__.py                      # 检测模块导出
+│   ├── 🐦 owlv2_model.py                   # OWLv2 零样本检测
+│   └── 🔍 groundingdino_model.py           # GroundingDINO 文本检测
+│
+├── ✂️ segmentation/                        # 分割模型
+│   ├── 📄 __init__.py                      # 分割模块导出
+│   └── 📁 sam/                             # SAM 模型
+│       ├── 📄 __init__.py
+│       ├── 🎭 sam_model.py                 # SAM 模型封装
+│       └── 🔮 sam_predictor.py             # SAM 预测器
+│
+├── 🎬 tracking/                            # 跟踪模型
+│   ├── 📄 __init__.py                      # 跟踪模块导出
+│   ├── 🎯 tracker.py                       # 主跟踪器 (DeAOT)
+│   ├── 🚀 deaot_tracker.py                # DeAOT 跟踪器封装
+│   ├── 📹 sam2_tracker.py                 # SAM2 跟踪器封装
+│   ├── 💬 prompt_generator.py             # 提示生成器
+│   └── 🧪 test_tracker.py                 # 跟踪器测试
+│
+├── 👤 face/                                # 人脸识别模块
+│   ├── 📄 __init__.py
+│   ├── 📄 README.md
+│   ├── 👁️ face_detector.py                # 人脸检测
+│   ├── 🧠 face_recognizer.py              # 人脸识别
+│   ├── ⬇️ download_face_model.py          # 模型下载
+│   ├── ➕ register_face.py                 # 人脸注册
+│   ├── 🔧 manage_known_faces.py           # 人脸管理
+│   ├── 🛠️ fix_face_model.py               # 修复工具
+│   ├── 🔩 fix_face_module.py              # 修复工具
+│   ├── 🎨 gradio_interface.py             # Web界面
+│   ├── 📝 setup_face_module.py            # 设置脚本
+│   ├── 🧪 test_face_model.py              # 测试脚本
+│   ├── 🔬 test_face_recognition.py        # 测试脚本
+│   └── 🤖 buffalo_l.onnx                  # 人脸模型权重
+│
+└── 🗄️ tracking__/                          # DeAOT 完整实现 (归档)
+    ├── 📄 __init__.py
+    ├── 📄 README.md
+    ├── 🎯 tracker.py                       # 原始跟踪器
+    ├── 🔌 aot_adapter.py                  # AOT 适配器
+    ├── 🚀 aot_tracker.py                  # AOT 跟踪器
+    ├── 🎮 deaot.py                        # DeAOT 实现
+    ├── 🌐 app.py                          # Web 应用
+    ├── 🎬 seg_track_anything.py           # 分割跟踪
+    ├── 📊 SegTracker.py                   # 分割跟踪器
+    │
+    ├── 📁 aot/                             # AOT 核心代码
+    │   ├── configs/                        # 配置文件
+    │   ├── dataloaders/                    # 数据加载器
+    │   ├── datasets/                       # 数据集
+    │   ├── networks/                       # 网络结构
+    │   └── utils/                          # 工具函数
+    │
+    ├── 📁 sam/                             # SAM 集成
+    │   └── segment_anything/               # SAM 实现
+    │
+    ├── 📁 ckpt/                            # 模型权重
+    │   └── DeAOTB_PRE_YTB_DAV.pth
+    │
+    ├── 📁 assets/                          # 资源文件
+    ├── 📁 tool/                            # 工具脚本
+    ├── 📁 script/                          # 脚本文件
+    └── 📁 tutorial/                        # 教程文档
+
+
+═══════════════════════════════════════════════════════════════
+
+📊 统计信息
+-----------
+
+总目录数: 6 个主目录
+  - detection/          (检测模型)
+  - segmentation/       (分割模型)  
+  - tracking/           (跟踪模型)
+  - face/               (人脸识别)
+  - tracking__/         (归档)
+  - __pycache__/        (缓存)
+
+核心模型文件: 13 个
+  - 检测: 2 个 (OWLv2, GroundingDINO)
+  - 分割: 2 个 (SAM Model, SAM Predictor)
+  - 跟踪: 3 个 (Tracker, DeAOT, SAM2)
+  - 人脸: 6 个主要文件
+
+文档文件: 4 个
+  - README.md
+  - REORGANIZATION_SUMMARY.md
+  - STRUCTURE.txt
+  - face/README.md
+
+═══════════════════════════════════════════════════════════════
+
+🔄 导入示例
+-----------
+
+# 方式1: 从顶层导入 (推荐)
+from models import OWLv2Model, SAMModel, Tracker, FaceDetector
+
+# 方式2: 从子模块导入
+from models.detection import OWLv2Model, GroundingDINOModel
+from models.segmentation import SAMModel, SAMPredictor
+from models.tracking import Tracker, DeAOTTracker
+from models.face import FaceDetector, FaceRecognizer
+
+# 方式3: 延迟导入
+from models.detection import get_owlv2_model
+OWLv2Model = get_owlv2_model()
+
+═══════════════════════════════════════════════════════════════
+
+✅ 整理完成
+-----------
+
+状态: ✅ 完成
+日期: 2025-11-07
+版本: 2.0
+
+所有模型已按功能分类整理完毕，导入路径已全部更新。
+详细信息请参阅 README.md 和 REORGANIZATION_SUMMARY.md
+
+═══════════════════════════════════════════════════════════════
+

@@ -1,0 +1,832 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>区域管理 - PowerGuard V2</title>
+    <link rel="stylesheet" href="../css/main.css" />
+    <style>
+      .zone-list {
+        display: flex;
+        flex-direction: column;
+        gap: var(--spacing-md);
+      }
+
+      .zone-item {
+        background: var(--bg-primary);
+        border: 1px solid var(--border-color);
+        border-radius: var(--border-radius);
+        padding: var(--spacing-lg);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+
+      .zone-info h3 {
+        margin-bottom: var(--spacing-sm);
+      }
+
+      .zone-meta {
+        font-size: 12px;
+        color: var(--text-secondary);
+      }
+
+      .modal {
+        display: none;
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: rgba(0, 0, 0, 0.5);
+        z-index: 2000;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .modal.active {
+        display: flex;
+      }
+
+      .modal-content {
+        background: var(--bg-primary);
+        border-radius: var(--border-radius);
+        padding: var(--spacing-xl);
+        max-width: 800px;
+        width: 90%;
+        max-height: 90vh;
+        overflow-y: auto;
+      }
+
+      .form-group {
+        margin-bottom: var(--spacing-md);
+      }
+
+      .form-group label {
+        display: block;
+        font-weight: 500;
+        margin-bottom: var(--spacing-xs);
+      }
+
+      .form-group input,
+      .form-group textarea,
+      .form-group select {
+        width: 100%;
+        padding: var(--spacing-sm);
+        border: 1px solid var(--border-color);
+        border-radius: var(--border-radius);
+      }
+
+      .canvas-container {
+        position: relative;
+        width: 100%;
+        margin: var(--spacing-md) 0;
+        border: 2px solid var(--border-color);
+        border-radius: var(--border-radius);
+        background: #000;
+      }
+
+      #zoneCanvas {
+        width: 100%;
+        display: block;
+        cursor: crosshair;
+      }
+
+      .canvas-controls {
+        display: flex;
+        gap: var(--spacing-sm);
+        margin-top: var(--spacing-sm);
+      }
+
+      .point-list {
+        max-height: 150px;
+        overflow-y: auto;
+        background: var(--bg-secondary);
+        padding: var(--spacing-sm);
+        border-radius: var(--border-radius);
+        font-size: 12px;
+      }
+
+      .checkbox-group {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--spacing-sm);
+      }
+
+      .checkbox-item {
+        display: flex;
+        align-items: center;
+        gap: var(--spacing-xs);
+      }
+
+      .detail-grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: var(--spacing-md);
+      }
+
+      .detail-item {
+        display: flex;
+        flex-direction: column;
+        gap: var(--spacing-xs);
+      }
+
+      .badge {
+        display: inline-block;
+        padding: 4px 8px;
+        border-radius: 4px;
+        font-size: 12px;
+        background: var(--bg-secondary);
+        color: var(--text-primary);
+      }
+
+      .btn-icon {
+        background: transparent;
+        border: none;
+        font-size: 20px;
+        cursor: pointer;
+        padding: 4px;
+        color: var(--text-primary);
+      }
+
+      .btn-icon:hover {
+        opacity: 0.7;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="appNavbar"></div>
+    <main class="main-content">
+      <div class="section-container">
+        <div class="section-header">
+          <h2>🗺️ 监控区域</h2>
+          <button class="btn btn-primary" onclick="showAddZoneModal()">
+            ➕ 添加区域
+          </button>
+        </div>
+
+        <div class="zone-list" id="zoneList">
+          <div class="empty-state">
+            <p>加载中...</p>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- 添加/编辑区域弹窗 -->
+    <div class="modal" id="addZoneModal">
+      <div class="modal-content">
+        <h2 id="modalTitle">添加监控区域</h2>
+        <form id="addZoneForm" onsubmit="submitZoneForm(event)">
+          <div class="form-group">
+            <label>区域名称 *</label>
+            <input
+              type="text"
+              id="zoneName"
+              required
+              placeholder="例如: entrance"
+            />
+          </div>
+
+          <div class="form-group">
+            <label>参考图像（用于绘制区域）</label>
+            <input
+              type="file"
+              id="referenceImage"
+              accept="image/*"
+              onchange="loadReferenceImage(event)"
+            />
+            <small style="color: var(--text-secondary)"
+              >上传参考图像，在图像上点击绘制多边形区域</small
+            >
+          </div>
+
+          <div
+            class="canvas-container"
+            id="canvasContainer"
+            style="display: none"
+          >
+            <canvas id="zoneCanvas"></canvas>
+          </div>
+
+          <div
+            class="canvas-controls"
+            id="canvasControls"
+            style="display: none"
+          >
+            <button
+              type="button"
+              class="btn btn-secondary"
+              onclick="undoLastPoint()"
+            >
+              ↶ 撤销上一点
+            </button>
+            <button
+              type="button"
+              class="btn btn-secondary"
+              onclick="clearAllPoints()"
+            >
+              🗑️ 清除所有点
+            </button>
+            <button
+              type="button"
+              class="btn btn-success"
+              onclick="closePolygon()"
+            >
+              ✓ 完成绘制
+            </button>
+          </div>
+
+          <div class="form-group" id="pointsDisplay" style="display: none">
+            <label>坐标点列表</label>
+            <div class="point-list" id="pointsList">暂无坐标点</div>
+          </div>
+
+          <div class="form-group">
+            <label>区域类型</label>
+            <select id="zoneType">
+              <option value="default">默认</option>
+              <option value="restricted">限制区域</option>
+              <option value="entrance">入口</option>
+              <option value="exit">出口</option>
+              <option value="parking">停车区</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label>
+              <input type="checkbox" id="authRequired" />
+              需要授权
+            </label>
+          </div>
+
+          <div
+            class="form-group"
+            id="authorizedPersonsGroup"
+            style="display: none"
+          >
+            <label>授权人员</label>
+            <div class="checkbox-group" id="authorizedPersons">
+              <small>加载中...</small>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>描述</label>
+            <textarea
+              id="zoneDescription"
+              rows="3"
+              placeholder="区域描述（可选）"
+            ></textarea>
+          </div>
+
+          <div
+            style="
+              display: flex;
+              gap: var(--spacing-md);
+              justify-content: flex-end;
+            "
+          >
+            <button
+              type="button"
+              class="btn btn-secondary"
+              onclick="hideAddZoneModal()"
+            >
+              取消
+            </button>
+            <button type="submit" class="btn btn-primary">保存区域</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <script type="module" src="../js/navbar.js"></script>
+    <script src="../js/api.js"></script>
+    <script>
+      document.addEventListener("DOMContentLoaded", loadZones);
+
+      async function loadZones() {
+        try {
+          const response = await api.listZones();
+          displayZones(response.zones || {});
+        } catch (error) {
+          console.error("加载区域失败:", error);
+          document.getElementById("zoneList").innerHTML = `
+                    <div class="empty-state">
+                        <p>加载失败: ${error.message}</p>
+                    </div>
+                `;
+        }
+      }
+
+      function displayZones(zones) {
+        const list = document.getElementById("zoneList");
+        const zoneNames = Object.keys(zones);
+
+        if (zoneNames.length === 0) {
+          list.innerHTML = '<div class="empty-state"><p>暂无区域配置</p></div>';
+          return;
+        }
+
+        list.innerHTML = zoneNames
+          .map((name) => {
+            const zone = zones[name];
+            return `
+                    <div class="zone-item">
+                        <div class="zone-info">
+                            <h3>${escapeHtml(name)}</h3>
+                            <div class="zone-meta">
+                                类型: ${zone.type || "default"} | 
+                                ${
+                                  zone.authorization_required
+                                    ? "需要授权"
+                                    : "无需授权"
+                                } |
+                                授权人员: ${
+                                  zone.authorized_persons?.length || 0
+                                }人 |
+                                坐标点数: ${zone.polygon?.length || 0}
+                            </div>
+                            ${
+                              zone.description
+                                ? `<div style="margin-top: 8px; color: var(--text-secondary); font-size: 13px;">${escapeHtml(
+                                    zone.description
+                                  )}</div>`
+                                : ""
+                            }
+                        </div>
+                        <div style="display: flex; gap: var(--spacing-sm);">
+                            <button class="btn btn-secondary" onclick="viewZoneDetail('${name}')">👁️ 详情</button>
+                            <button class="btn btn-secondary" onclick="editZone('${name}')">✏️ 编辑</button>
+                            <button class="btn btn-danger" onclick="deleteZone('${name}')">🗑️ 删除</button>
+                        </div>
+                    </div>
+                `;
+          })
+          .join("");
+      }
+
+      async function deleteZone(zoneName) {
+        if (!confirm(`确定要删除区域 ${zoneName} 吗？`)) {
+          return;
+        }
+
+        try {
+          await api.deleteZone(zoneName);
+          alert("删除成功");
+          loadZones();
+        } catch (error) {
+          alert("删除失败: " + error.message);
+        }
+      }
+
+      function escapeHtml(text) {
+        const div = document.createElement("div");
+        div.textContent = text;
+        return div.innerHTML;
+      }
+
+      // 区域绘制相关变量
+      let canvas, ctx, referenceImg;
+      let polygonPoints = [];
+      let isDrawing = false;
+      let isPolygonClosed = false;
+      let editingZoneName = null; // 用于标识是否处于编辑模式
+
+      function showAddZoneModal() {
+        editingZoneName = null;
+        document.getElementById("modalTitle").textContent = "添加监控区域";
+        document.getElementById("zoneName").disabled = false;
+        document.getElementById("addZoneModal").classList.add("active");
+        loadAuthorizedPersons();
+      }
+
+      async function viewZoneDetail(zoneName) {
+        try {
+          const response = await api.getZone(zoneName);
+          const zone = response.zone;
+
+          // 创建详情模态框
+          const detailModal = document.createElement("div");
+          detailModal.className = "modal active";
+          detailModal.innerHTML = `
+            <div class="modal-content" style="max-width: 700px;">
+              <div class="modal-header">
+                <h3>区域详情 - ${escapeHtml(zoneName)}</h3>
+                <button class="btn btn-icon" onclick="this.closest('.modal').remove()">✖️</button>
+              </div>
+              <div class="modal-body">
+                <div class="detail-grid" style="display: grid; gap: var(--spacing-md);">
+                  <div class="detail-item">
+                    <label style="font-weight: 600; color: var(--text-secondary);">区域名称</label>
+                    <span style="font-size: 16px;">${escapeHtml(
+                      zoneName
+                    )}</span>
+                  </div>
+                  <div class="detail-item">
+                    <label style="font-weight: 600; color: var(--text-secondary);">区域类型</label>
+                    <span>${zone.type || "default"}</span>
+                  </div>
+                  <div class="detail-item">
+                    <label style="font-weight: 600; color: var(--text-secondary);">授权要求</label>
+                    <span>${
+                      zone.authorization_required ? "需要授权" : "无需授权"
+                    }</span>
+                  </div>
+                  <div class="detail-item">
+                    <label style="font-weight: 600; color: var(--text-secondary);">授权人员</label>
+                    <div>
+                      ${
+                        zone.authorized_persons &&
+                        zone.authorized_persons.length > 0
+                          ? zone.authorized_persons
+                              .map(
+                                (p) =>
+                                  `<span class="badge" style="margin-right: 6px;">${escapeHtml(
+                                    p
+                                  )}</span>`
+                              )
+                              .join("")
+                          : "<span style='color: var(--text-secondary);'>无</span>"
+                      }
+                    </div>
+                  </div>
+                  <div class="detail-item">
+                    <label style="font-weight: 600; color: var(--text-secondary);">坐标点数</label>
+                    <span>${zone.polygon?.length || 0} 个点</span>
+                  </div>
+                  ${
+                    zone.description
+                      ? `
+                  <div class="detail-item" style="grid-column: 1 / -1;">
+                    <label style="font-weight: 600; color: var(--text-secondary);">描述</label>
+                    <div style="padding: var(--spacing-sm); background: var(--bg-secondary); border-radius: var(--border-radius);">
+                      ${escapeHtml(zone.description)}
+                    </div>
+                  </div>
+                  `
+                      : ""
+                  }
+                  ${
+                    zone.polygon && zone.polygon.length > 0
+                      ? `
+                  <div class="detail-item" style="grid-column: 1 / -1;">
+                    <label style="font-weight: 600; color: var(--text-secondary);">坐标点列表</label>
+                    <div style="max-height: 200px; overflow-y: auto; padding: var(--spacing-sm); background: var(--bg-secondary); border-radius: var(--border-radius); font-family: monospace; font-size: 12px;">
+                      ${zone.polygon
+                        .map((p, i) => `点${i + 1}: (${p[0]}, ${p[1]})`)
+                        .join("<br>")}
+                    </div>
+                  </div>
+                  `
+                      : ""
+                  }
+                </div>
+              </div>
+              <div class="modal-footer" style="justify-content: flex-end;">
+                <button class="btn btn-secondary" onclick="this.closest('.modal').remove()">关闭</button>
+                <button class="btn btn-primary" onclick="editZone('${zoneName}'); this.closest('.modal').remove();">编辑</button>
+              </div>
+            </div>
+          `;
+          document.body.appendChild(detailModal);
+        } catch (error) {
+          alert("加载区域详情失败: " + error.message);
+        }
+      }
+
+      async function editZone(zoneName) {
+        editingZoneName = zoneName;
+        document.getElementById("modalTitle").textContent = "编辑监控区域";
+        document.getElementById("addZoneModal").classList.add("active");
+
+        try {
+          // 获取区域详情
+          const response = await api.getZone(zoneName);
+          const zone = response.zone;
+
+          // 填充表单
+          document.getElementById("zoneName").value = zoneName;
+          document.getElementById("zoneName").disabled = true; // 禁止修改名称
+          document.getElementById("zoneType").value = zone.type || "default";
+          document.getElementById("zoneDescription").value =
+            zone.description || "";
+          document.getElementById("authRequired").checked =
+            zone.authorization_required || false;
+
+          // 显示授权人员组
+          if (zone.authorization_required) {
+            document.getElementById("authorizedPersonsGroup").style.display =
+              "block";
+          }
+
+          // 加载授权人员并选中
+          await loadAuthorizedPersons();
+          if (zone.authorized_persons) {
+            zone.authorized_persons.forEach((person) => {
+              const checkbox = document.querySelector(
+                `input[name="authorizedPerson"][value="${person}"]`
+              );
+              if (checkbox) {
+                checkbox.checked = true;
+              }
+            });
+          }
+
+          // 加载区域坐标
+          if (zone.polygon && zone.polygon.length > 0) {
+            polygonPoints = zone.polygon;
+            isPolygonClosed = true;
+            document.getElementById("pointsDisplay").style.display = "block";
+            updatePointsList();
+
+            // 如果需要显示区域，用户可以上传参考图像
+            alert("区域坐标已加载。如需修改区域形状，请上传参考图像重新绘制。");
+          }
+        } catch (error) {
+          alert("加载区域信息失败: " + error.message);
+          hideAddZoneModal();
+        }
+      }
+
+      function hideAddZoneModal() {
+        document.getElementById("addZoneModal").classList.remove("active");
+        document.getElementById("addZoneForm").reset();
+        clearCanvas();
+        polygonPoints = [];
+        isPolygonClosed = false;
+        editingZoneName = null;
+        document.getElementById("zoneName").disabled = false;
+        document.getElementById("authorizedPersonsGroup").style.display =
+          "none";
+      }
+
+      async function loadAuthorizedPersons() {
+        try {
+          const response = await api.listFaces();
+          const faces = response.faces || [];
+
+          const container = document.getElementById("authorizedPersons");
+          if (faces.length === 0) {
+            container.innerHTML =
+              "<small>暂无人员，请先在身份管理中添加人员</small>";
+          } else {
+            container.innerHTML = faces
+              .map(
+                (face) => `
+                <div class="checkbox-item">
+                  <input type="checkbox" name="authorizedPerson" value="${escapeHtml(
+                    face.person_name
+                  )}" />
+                  <label>${escapeHtml(face.person_name)}</label>
+                </div>
+              `
+              )
+              .join("");
+          }
+        } catch (error) {
+          console.error("加载人员列表失败:", error);
+          document.getElementById("authorizedPersons").innerHTML =
+            '<small style="color: red;">加载失败</small>';
+        }
+      }
+
+      // 授权要求复选框变化时显示/隐藏授权人员选择
+      document
+        .getElementById("authRequired")
+        .addEventListener("change", function () {
+          const group = document.getElementById("authorizedPersonsGroup");
+          group.style.display = this.checked ? "block" : "none";
+        });
+
+      function loadReferenceImage(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onload = () => {
+            referenceImg = img;
+            setupCanvas(img);
+            document.getElementById("canvasContainer").style.display = "block";
+            document.getElementById("canvasControls").style.display = "flex";
+            document.getElementById("pointsDisplay").style.display = "block";
+          };
+          img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+      }
+
+      function setupCanvas(img) {
+        canvas = document.getElementById("zoneCanvas");
+        ctx = canvas.getContext("2d");
+
+        // 设置canvas尺寸
+        const maxWidth = 750;
+        const scale = img.width > maxWidth ? maxWidth / img.width : 1;
+        canvas.width = img.width * scale;
+        canvas.height = img.height * scale;
+
+        // 绘制参考图像
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+        // 绑定点击事件
+        canvas.onclick = handleCanvasClick;
+
+        isDrawing = true;
+        polygonPoints = [];
+        isPolygonClosed = false;
+      }
+
+      function handleCanvasClick(event) {
+        if (isPolygonClosed) return;
+
+        const rect = canvas.getBoundingClientRect();
+        const x = event.clientX - rect.left;
+        const y = event.clientY - rect.top;
+
+        // 转换为原始图像坐标
+        const scaleX = referenceImg.width / canvas.width;
+        const scaleY = referenceImg.height / canvas.height;
+        const originalX = Math.round(x * scaleX);
+        const originalY = Math.round(y * scaleY);
+
+        polygonPoints.push([originalX, originalY]);
+        redrawCanvas();
+        updatePointsList();
+      }
+
+      function redrawCanvas() {
+        // 重绘参考图像
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(referenceImg, 0, 0, canvas.width, canvas.height);
+
+        if (polygonPoints.length === 0) return;
+
+        // 转换坐标到canvas尺寸
+        const scaleX = canvas.width / referenceImg.width;
+        const scaleY = canvas.height / referenceImg.height;
+        const canvasPoints = polygonPoints.map(([x, y]) => [
+          x * scaleX,
+          y * scaleY,
+        ]);
+
+        // 绘制多边形
+        ctx.beginPath();
+        ctx.moveTo(canvasPoints[0][0], canvasPoints[0][1]);
+        for (let i = 1; i < canvasPoints.length; i++) {
+          ctx.lineTo(canvasPoints[i][0], canvasPoints[i][1]);
+        }
+        if (isPolygonClosed) {
+          ctx.closePath();
+        }
+
+        // 半透明填充
+        if (isPolygonClosed) {
+          ctx.fillStyle = "rgba(255, 165, 0, 0.3)";
+          ctx.fill();
+        }
+
+        // 边界线
+        ctx.strokeStyle = "rgba(255, 165, 0, 1)";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // 绘制点
+        canvasPoints.forEach((point, index) => {
+          ctx.beginPath();
+          ctx.arc(point[0], point[1], 5, 0, 2 * Math.PI);
+          ctx.fillStyle = index === 0 ? "#00ff00" : "#ff6b6b";
+          ctx.fill();
+          ctx.strokeStyle = "#fff";
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        });
+      }
+
+      function updatePointsList() {
+        const list = document.getElementById("pointsList");
+        if (polygonPoints.length === 0) {
+          list.textContent = "暂无坐标点";
+        } else {
+          list.innerHTML = polygonPoints
+            .map(
+              (point, index) =>
+                `<div>点 ${index + 1}: [${point[0]}, ${point[1]}]</div>`
+            )
+            .join("");
+        }
+      }
+
+      function undoLastPoint() {
+        if (polygonPoints.length > 0 && !isPolygonClosed) {
+          polygonPoints.pop();
+          redrawCanvas();
+          updatePointsList();
+        }
+      }
+
+      function clearAllPoints() {
+        if (!isPolygonClosed) {
+          polygonPoints = [];
+          redrawCanvas();
+          updatePointsList();
+        }
+      }
+
+      function closePolygon() {
+        if (polygonPoints.length < 3) {
+          alert("至少需要3个点才能形成多边形");
+          return;
+        }
+        isPolygonClosed = true;
+        redrawCanvas();
+        alert("多边形绘制完成！可以保存区域了。");
+      }
+
+      function clearCanvas() {
+        if (canvas && ctx) {
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+        }
+        document.getElementById("canvasContainer").style.display = "none";
+        document.getElementById("canvasControls").style.display = "none";
+        document.getElementById("pointsDisplay").style.display = "none";
+      }
+
+      async function submitZoneForm(event) {
+        event.preventDefault();
+
+        // 编辑模式下允许不重新绘制区域
+        if (!editingZoneName) {
+          if (polygonPoints.length < 3) {
+            alert("请先绘制区域（至少需要3个点）");
+            return;
+          }
+
+          if (!isPolygonClosed) {
+            alert("请先完成多边形绘制（点击'完成绘制'按钮）");
+            return;
+          }
+        }
+
+        const zoneName = document.getElementById("zoneName").value.trim();
+        const zoneType = document.getElementById("zoneType").value;
+        const authRequired = document.getElementById("authRequired").checked;
+        const description = document
+          .getElementById("zoneDescription")
+          .value.trim();
+
+        // 获取授权人员
+        const authorizedPersons = [];
+        if (authRequired) {
+          document
+            .querySelectorAll('input[name="authorizedPerson"]:checked')
+            .forEach((checkbox) => {
+              authorizedPersons.push(checkbox.value);
+            });
+        }
+
+        try {
+          if (editingZoneName) {
+            // 更新模式
+            const updateData = {
+              type: zoneType,
+              authorized_persons: authorizedPersons,
+              authorization_required: authRequired,
+              description: description,
+            };
+
+            // 只有重新绘制了区域才更新polygon
+            if (polygonPoints.length >= 3 && isPolygonClosed) {
+              updateData.polygon = polygonPoints;
+            }
+
+            await api.updateZone(editingZoneName, updateData);
+            alert("区域更新成功！");
+          } else {
+            // 创建模式
+            const zoneData = {
+              name: zoneName,
+              polygon: polygonPoints,
+              type: zoneType,
+              authorized_persons: authorizedPersons,
+              authorization_required: authRequired,
+              description: description,
+            };
+
+            await api.createZone(zoneData);
+            alert("区域创建成功！");
+          }
+
+          hideAddZoneModal();
+          loadZones(); // 重新加载区域列表
+        } catch (error) {
+          alert(
+            `${editingZoneName ? "更新" : "创建"}区域失败: ` + error.message
+          );
+        }
+      }
+    </script>
+  </body>
+</html>

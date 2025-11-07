@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>事件日志 - PowerGuard V2</title>
+    <link rel="stylesheet" href="../css/main.css" />
+    <link rel="stylesheet" href="../css/dashboard.css" />
+    <style>
+      .filter-bar {
+        display: flex;
+        gap: var(--spacing-md);
+        margin-bottom: var(--spacing-lg);
+        flex-wrap: wrap;
+      }
+
+      .filter-bar input,
+      .filter-bar select {
+        padding: var(--spacing-sm);
+        border: 1px solid var(--border-color);
+        border-radius: var(--border-radius);
+      }
+
+      .event-item {
+        cursor: pointer;
+        transition: box-shadow 0.2s;
+      }
+
+      .event-item:hover {
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+      }
+
+      .modal {
+        display: none;
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: rgba(0, 0, 0, 0.5);
+        z-index: 2000;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .modal.active {
+        display: flex;
+      }
+
+      .modal-content {
+        background: var(--bg-primary);
+        border-radius: var(--border-radius);
+        padding: var(--spacing-xl);
+        max-width: 600px;
+        width: 90%;
+        max-height: 80vh;
+        overflow-y: auto;
+      }
+
+      .event-detail-grid {
+        display: grid;
+        grid-template-columns: 120px 1fr;
+        gap: var(--spacing-sm);
+        margin: var(--spacing-md) 0;
+        background: var(--bg-secondary);
+        padding: var(--spacing-md);
+        border-radius: var(--border-radius);
+      }
+
+      .event-detail-label {
+        font-weight: 600;
+      }
+
+      .event-detail-value {
+        color: var(--text-secondary);
+      }
+
+      .severity-badge {
+        display: inline-block;
+        padding: 4px 12px;
+        border-radius: 12px;
+        font-size: 12px;
+        font-weight: 600;
+      }
+
+      .severity-badge.critical {
+        background: #f44336;
+        color: white;
+      }
+
+      .severity-badge.warn {
+        background: #ff9800;
+        color: white;
+      }
+
+      .severity-badge.info {
+        background: #4caf50;
+        color: white;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="appNavbar"></div>
+    <main class="main-content">
+      <div class="section-container">
+        <div class="section-header">
+          <h2>📋 事件日志</h2>
+          <div style="display: flex; gap: var(--spacing-sm)">
+            <button class="btn btn-secondary" onclick="exportEvents()">
+              📥 导出
+            </button>
+            <button class="btn btn-secondary" onclick="loadEvents()">
+              🔄 刷新
+            </button>
+          </div>
+        </div>
+
+        <!-- 筛选栏 -->
+        <div class="filter-bar">
+          <select id="eventTypeFilter">
+            <option value="">所有类型</option>
+            <option value="CRITICAL">严重</option>
+            <option value="WARN">警告</option>
+            <option value="INFO">信息</option>
+          </select>
+          <input
+            type="number"
+            id="limitFilter"
+            value="50"
+            min="1"
+            max="500"
+            placeholder="显示数量"
+          />
+          <button class="btn btn-primary" onclick="loadEvents()">筛选</button>
+        </div>
+
+        <!-- 事件列表 -->
+        <div class="events-list" id="eventsList">
+          <div class="empty-state">
+            <p>加载中...</p>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- 事件详情弹窗 -->
+    <div class="modal" id="eventDetailModal">
+      <div class="modal-content">
+        <h2>事件详情</h2>
+        <div class="event-detail-grid" id="eventDetailContent">
+          <!-- 动态填充 -->
+        </div>
+        <div
+          style="
+            display: flex;
+            gap: var(--spacing-md);
+            justify-content: flex-end;
+            margin-top: var(--spacing-lg);
+          "
+        >
+          <button class="btn btn-secondary" onclick="hideEventDetail()">
+            关闭
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="../js/navbar.js"></script>
+    <script src="../js/api.js"></script>
+    <script>
+      document.addEventListener("DOMContentLoaded", loadEvents);
+
+      let eventsData = []; // 存储事件数据
+
+      async function loadEvents() {
+        const eventType = document.getElementById("eventTypeFilter").value;
+        const limit = parseInt(document.getElementById("limitFilter").value);
+
+        const params = { limit };
+        if (eventType) params.eventType = eventType;
+
+        try {
+          const response = await api.listEvents(params);
+          eventsData = response.events || []; // 保存数据
+          displayEvents(eventsData);
+        } catch (error) {
+          console.error("加载事件失败:", error);
+          document.getElementById("eventsList").innerHTML = `
+                    <div class="empty-state">
+                        <p>加载失败: ${error.message}</p>
+                    </div>
+                `;
+        }
+      }
+
+      function displayEvents(events) {
+        const list = document.getElementById("eventsList");
+
+        if (events.length === 0) {
+          list.innerHTML = '<div class="empty-state"><p>暂无事件记录</p></div>';
+          return;
+        }
+
+        list.innerHTML = events
+          .map(
+            (event, index) => `
+                <div class="event-item" onclick="showEventDetail(${index})">
+                    <div class="event-info">
+                        <div class="event-title">${escapeHtml(
+                          event.message || event.event_type
+                        )}</div>
+                        <div class="event-meta">
+                            ${formatTimestamp(event.timestamp)}
+                            ${
+                              event.track_id
+                                ? ` · 跟踪ID: ${event.track_id}`
+                                : ""
+                            }
+                            ${
+                              event.zone_name
+                                ? ` · 区域: ${event.zone_name}`
+                                : ""
+                            }
+                        </div>
+                    </div>
+                    <div class="event-badge ${getEventClass(event.classified)}">
+                        ${getEventLabel(event.classified)}
+                    </div>
+                </div>
+            `
+          )
+          .join("");
+      }
+
+      function showEventDetail(index) {
+        const event = eventsData[index];
+        if (!event) return;
+
+        const detailContent = document.getElementById("eventDetailContent");
+        detailContent.innerHTML = `
+          <div class="event-detail-label">事件类型:</div>
+          <div class="event-detail-value">${escapeHtml(
+            event.event_type || "-"
+          )}</div>
+
+          <div class="event-detail-label">严重程度:</div>
+          <div class="event-detail-value">
+            <span class="severity-badge ${getEventClass(event.classified)}">
+              ${getEventLabel(event.classified)}
+            </span>
+          </div>
+
+          <div class="event-detail-label">时间:</div>
+          <div class="event-detail-value">${formatTimestamp(
+            event.timestamp
+          )}</div>
+
+          <div class="event-detail-label">跟踪ID:</div>
+          <div class="event-detail-value">${event.track_id || "-"}</div>
+
+          <div class="event-detail-label">人员:</div>
+          <div class="event-detail-value">${escapeHtml(
+            event.face_id || "未识别"
+          )}</div>
+
+          <div class="event-detail-label">区域:</div>
+          <div class="event-detail-value">${escapeHtml(
+            event.zone_name || "-"
+          )}</div>
+
+          <div class="event-detail-label">描述:</div>
+          <div class="event-detail-value">${escapeHtml(
+            event.message || "-"
+          )}</div>
+        `;
+
+        document.getElementById("eventDetailModal").classList.add("active");
+      }
+
+      function hideEventDetail() {
+        document.getElementById("eventDetailModal").classList.remove("active");
+      }
+
+      function exportEvents() {
+        if (eventsData.length === 0) {
+          alert("暂无事件数据可导出");
+          return;
+        }
+
+        // 转换为CSV格式
+        const headers = [
+          "时间",
+          "事件类型",
+          "严重程度",
+          "跟踪ID",
+          "人员",
+          "区域",
+          "描述",
+        ];
+
+        const rows = eventsData.map((event) => [
+          formatTimestamp(event.timestamp),
+          event.event_type || "-",
+          event.classified || "-",
+          event.track_id || "-",
+          event.face_id || "-",
+          event.zone_name || "-",
+          event.message || "-",
+        ]);
+
+        const csvContent = [
+          headers.join(","),
+          ...rows.map((row) => row.map((cell) => `"${cell}"`).join(",")),
+        ].join("\n");
+
+        // 创建下载链接
+        const blob = new Blob(["\ufeff" + csvContent], {
+          type: "text/csv;charset=utf-8;",
+        });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.setAttribute("href", url);
+        link.setAttribute(
+          "download",
+          `events_${new Date().toISOString().split("T")[0]}.csv`
+        );
+        link.style.visibility = "hidden";
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+      }
+
+      function getEventClass(classified) {
+        const classMap = {
+          CRITICAL: "critical",
+          WARN: "warning",
+          INFO: "info",
+        };
+        return classMap[classified] || "info";
+      }
+
+      function getEventLabel(classified) {
+        const labelMap = {
+          CRITICAL: "严重",
+          WARN: "警告",
+          INFO: "信息",
+        };
+        return labelMap[classified] || "未知";
+      }
+
+      function formatTimestamp(timestamp) {
+        if (!timestamp) return "";
+        try {
+          return new Date(timestamp).toLocaleString("zh-CN");
+        } catch (error) {
+          return timestamp;
+        }
+      }
+
+      function escapeHtml(text) {
+        const div = document.createElement("div");
+        div.textContent = text;
+        return div.innerHTML;
+      }
+    </script>
+  </body>
+</html>

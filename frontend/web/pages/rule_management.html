@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>规则管理 - PowerGuard V2</title>
+    <link rel="stylesheet" href="../css/main.css" />
+    <style>
+      .rule-list {
+        display: flex;
+        flex-direction: column;
+        gap: var(--spacing-md);
+      }
+
+      .rule-item {
+        background: var(--bg-primary);
+        border: 1px solid var(--border-color);
+        border-radius: var(--border-radius);
+        padding: var(--spacing-lg);
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+      }
+
+      .rule-item.disabled {
+        opacity: 0.6;
+        background: var(--bg-secondary);
+      }
+
+      .rule-info {
+        flex: 1;
+      }
+
+      .rule-info h3 {
+        margin-bottom: var(--spacing-sm);
+        display: flex;
+        align-items: center;
+        gap: var(--spacing-sm);
+      }
+
+      .rule-status {
+        display: inline-block;
+        padding: 2px 8px;
+        border-radius: 4px;
+        font-size: 12px;
+        font-weight: 500;
+      }
+
+      .rule-status.enabled {
+        background: #d4edda;
+        color: #155724;
+      }
+
+      .rule-status.disabled {
+        background: #f8d7da;
+        color: #721c24;
+      }
+
+      .rule-meta {
+        font-size: 12px;
+        color: var(--text-secondary);
+        margin-bottom: var(--spacing-xs);
+      }
+
+      .rule-message {
+        font-size: 14px;
+        color: var(--text-primary);
+        padding: var(--spacing-sm);
+        background: var(--bg-secondary);
+        border-radius: 4px;
+        font-family: monospace;
+      }
+
+      .alert-level {
+        display: inline-block;
+        padding: 2px 8px;
+        border-radius: 4px;
+        font-size: 11px;
+        font-weight: bold;
+      }
+
+      .alert-level.CRITICAL {
+        background: #dc3545;
+        color: white;
+      }
+
+      .alert-level.WARN {
+        background: #ffc107;
+        color: #000;
+      }
+
+      .alert-level.INFO {
+        background: #17a2b8;
+        color: white;
+      }
+
+      .detail-grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: var(--spacing-md);
+      }
+
+      .detail-item {
+        display: flex;
+        flex-direction: column;
+        gap: var(--spacing-xs);
+      }
+
+      .btn-icon {
+        background: transparent;
+        border: none;
+        font-size: 20px;
+        cursor: pointer;
+        padding: 4px;
+        color: var(--text-primary);
+      }
+
+      .btn-icon:hover {
+        opacity: 0.7;
+      }
+
+      .rule-actions {
+        display: flex;
+        gap: var(--spacing-sm);
+        flex-direction: column;
+      }
+
+      .modal {
+        display: none;
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: rgba(0, 0, 0, 0.5);
+        z-index: 2000;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .modal.active {
+        display: flex;
+      }
+
+      .modal-content {
+        background: var(--bg-primary);
+        border-radius: var(--border-radius);
+        padding: var(--spacing-xl);
+        max-width: 600px;
+        width: 90%;
+        max-height: 90vh;
+        overflow-y: auto;
+      }
+
+      .form-group {
+        margin-bottom: var(--spacing-md);
+      }
+
+      .form-group label {
+        display: block;
+        font-weight: 500;
+        margin-bottom: var(--spacing-xs);
+      }
+
+      .form-group input,
+      .form-group textarea,
+      .form-group select {
+        width: 100%;
+        padding: var(--spacing-sm);
+        border: 1px solid var(--border-color);
+        border-radius: var(--border-radius);
+      }
+
+      .form-group small {
+        color: var(--text-secondary);
+        font-size: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="appNavbar"></div>
+    <main class="main-content">
+      <div class="section-container">
+        <div class="section-header">
+          <h2>⚙️ 告警规则</h2>
+          <button class="btn btn-primary" onclick="showAddRuleModal()">
+            ➕ 添加规则
+          </button>
+        </div>
+
+        <div class="rule-list" id="ruleList">
+          <div class="empty-state">
+            <p>加载中...</p>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- 添加/编辑规则弹窗 -->
+    <div class="modal" id="ruleModal">
+      <div class="modal-content">
+        <h2 id="modalTitle">添加告警规则</h2>
+        <form id="ruleForm" onsubmit="submitRuleForm(event)">
+          <div class="form-group">
+            <label>规则 ID *</label>
+            <input
+              type="text"
+              id="ruleId"
+              required
+              placeholder="例如: unauthorized_parking"
+              pattern="[a-z_]+"
+            />
+            <small>仅允许小写字母和下划线</small>
+          </div>
+
+          <div class="form-group">
+            <label>事件类型 *</label>
+            <select id="eventType" required>
+              <option value="">请选择</option>
+              <option value="ZONE_ENTRY_UNAUTHORIZED">未授权进入</option>
+              <option value="ZONE_ENTRY_AUTHORIZED">授权进入</option>
+              <option value="ZONE_EXIT">离开区域</option>
+              <option value="FACE_DETECTED">检测到人脸</option>
+              <option value="UNKNOWN_PERSON">未知人员</option>
+              <option value="CUSTOM">自定义</option>
+            </select>
+          </div>
+
+          <div
+            class="form-group"
+            id="customEventTypeGroup"
+            style="display: none"
+          >
+            <label>自定义事件类型</label>
+            <input
+              type="text"
+              id="customEventType"
+              placeholder="自定义事件类型"
+            />
+          </div>
+
+          <div class="form-group">
+            <label>告警级别 *</label>
+            <select id="alertLevel" required>
+              <option value="INFO">信息 (INFO)</option>
+              <option value="WARN">警告 (WARN)</option>
+              <option value="CRITICAL">严重 (CRITICAL)</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label>消息模板 *</label>
+            <textarea
+              id="messageTemplate"
+              rows="3"
+              required
+              placeholder="例如: 未授权人员进入受限区域: {zone_name}"
+            ></textarea>
+            <small
+              >可用变量: {zone_name}, {person_id}, {track_id},
+              {timestamp}</small
+            >
+          </div>
+
+          <div class="form-group">
+            <label>
+              <input type="checkbox" id="ruleEnabled" checked />
+              启用规则
+            </label>
+          </div>
+
+          <div
+            style="
+              display: flex;
+              gap: var(--spacing-md);
+              justify-content: flex-end;
+            "
+          >
+            <button
+              type="button"
+              class="btn btn-secondary"
+              onclick="hideRuleModal()"
+            >
+              取消
+            </button>
+            <button type="submit" class="btn btn-primary">保存规则</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <script type="module" src="../js/navbar.js"></script>
+    <script src="../js/api.js"></script>
+    <script>
+      document.addEventListener("DOMContentLoaded", loadRules);
+
+      let editingRuleId = null;
+
+      async function loadRules() {
+        try {
+          const response = await api.listRules();
+          displayRules(response.rules || []);
+        } catch (error) {
+          console.error("加载规则失败:", error);
+          document.getElementById("ruleList").innerHTML = `
+            <div class="empty-state">
+              <p>加载失败: ${error.message}</p>
+            </div>
+          `;
+        }
+      }
+
+      function displayRules(rules) {
+        const list = document.getElementById("ruleList");
+
+        if (rules.length === 0) {
+          list.innerHTML = '<div class="empty-state"><p>暂无规则配置</p></div>';
+          return;
+        }
+
+        list.innerHTML = rules
+          .map((rule) => {
+            const enabled = rule.enabled !== false;
+            return `
+              <div class="rule-item ${enabled ? "" : "disabled"}">
+                <div class="rule-info">
+                  <h3>
+                    ${escapeHtml(rule.rule_id)}
+                    <span class="rule-status ${
+                      enabled ? "enabled" : "disabled"
+                    }">
+                      ${enabled ? "已启用" : "已禁用"}
+                    </span>
+                    <span class="alert-level ${rule.alert_level || "INFO"}">
+                      ${rule.alert_level || "INFO"}
+                    </span>
+                  </h3>
+                  <div class="rule-meta">
+                    事件类型: ${rule.event_type} | 
+                    创建时间: ${
+                      rule.created_at
+                        ? new Date(rule.created_at).toLocaleString()
+                        : "未知"
+                    }
+                  </div>
+                  <div class="rule-message">
+                    ${escapeHtml(rule.message_template)}
+                  </div>
+                </div>
+                <div class="rule-actions">
+                  <button 
+                    class="btn btn-secondary" 
+                    onclick="viewRuleDetail('${rule.rule_id}')"
+                    style="font-size: 12px; padding: 4px 8px;">
+                    👁️ 详情
+                  </button>
+                  <button 
+                    class="btn ${enabled ? "btn-warning" : "btn-success"}" 
+                    onclick="toggleRule('${rule.rule_id}')"
+                    style="font-size: 12px; padding: 4px 8px;">
+                    ${enabled ? "禁用" : "启用"}
+                  </button>
+                  <button 
+                    class="btn btn-secondary" 
+                    onclick="editRule('${rule.rule_id}')"
+                    style="font-size: 12px; padding: 4px 8px;">
+                    ✏️ 编辑
+                  </button>
+                  <button 
+                    class="btn btn-danger" 
+                    onclick="deleteRule('${rule.rule_id}')"
+                    style="font-size: 12px; padding: 4px 8px;">
+                    🗑️ 删除
+                  </button>
+                </div>
+              </div>
+            `;
+          })
+          .join("");
+      }
+
+      async function viewRuleDetail(ruleId) {
+        try {
+          const response = await api.getRule(ruleId);
+          const rule = response.rule;
+          const enabled = rule.enabled !== false;
+
+          // 创建详情模态框
+          const detailModal = document.createElement("div");
+          detailModal.className = "modal active";
+          detailModal.innerHTML = `
+            <div class="modal-content" style="max-width: 700px;">
+              <div class="modal-header">
+                <h3>规则详情 - ${escapeHtml(ruleId)}</h3>
+                <button class="btn btn-icon" onclick="this.closest('.modal').remove()">✖️</button>
+              </div>
+              <div class="modal-body">
+                <div class="detail-grid" style="display: grid; gap: var(--spacing-md);">
+                  <div class="detail-item">
+                    <label style="font-weight: 600; color: var(--text-secondary);">规则ID</label>
+                    <span style="font-size: 16px;">${escapeHtml(
+                      rule.rule_id
+                    )}</span>
+                  </div>
+                  <div class="detail-item">
+                    <label style="font-weight: 600; color: var(--text-secondary);">状态</label>
+                    <span class="rule-status ${
+                      enabled ? "enabled" : "disabled"
+                    }">
+                      ${enabled ? "已启用" : "已禁用"}
+                    </span>
+                  </div>
+                  <div class="detail-item">
+                    <label style="font-weight: 600; color: var(--text-secondary);">事件类型</label>
+                    <span>${escapeHtml(rule.event_type)}</span>
+                  </div>
+                  <div class="detail-item">
+                    <label style="font-weight: 600; color: var(--text-secondary);">告警级别</label>
+                    <span class="alert-level ${rule.alert_level || "INFO"}">
+                      ${rule.alert_level || "INFO"}
+                    </span>
+                  </div>
+                  <div class="detail-item">
+                    <label style="font-weight: 600; color: var(--text-secondary);">创建时间</label>
+                    <span>${
+                      rule.created_at
+                        ? new Date(rule.created_at).toLocaleString()
+                        : "未知"
+                    }</span>
+                  </div>
+                  <div class="detail-item">
+                    <label style="font-weight: 600; color: var(--text-secondary);">更新时间</label>
+                    <span>${
+                      rule.updated_at
+                        ? new Date(rule.updated_at).toLocaleString()
+                        : "未知"
+                    }</span>
+                  </div>
+                  <div class="detail-item" style="grid-column: 1 / -1;">
+                    <label style="font-weight: 600; color: var(--text-secondary);">消息模板</label>
+                    <div class="rule-message" style="margin-top: var(--spacing-xs);">
+                      ${escapeHtml(rule.message_template)}
+                    </div>
+                    <small style="color: var(--text-secondary); margin-top: var(--spacing-xs); display: block;">
+                      可用变量: {zone_name}, {person_id}, {track_id}, {timestamp}
+                    </small>
+                  </div>
+                </div>
+              </div>
+              <div class="modal-footer" style="justify-content: flex-end;">
+                <button class="btn btn-secondary" onclick="this.closest('.modal').remove()">关闭</button>
+                <button class="btn btn-primary" onclick="editRule('${ruleId}'); this.closest('.modal').remove();">编辑</button>
+              </div>
+            </div>
+          `;
+          document.body.appendChild(detailModal);
+        } catch (error) {
+          alert("加载规则详情失败: " + error.message);
+        }
+      }
+
+      function showAddRuleModal() {
+        editingRuleId = null;
+        document.getElementById("modalTitle").textContent = "添加告警规则";
+        document.getElementById("ruleId").disabled = false;
+        document.getElementById("ruleForm").reset();
+        document.getElementById("ruleEnabled").checked = true;
+        document.getElementById("ruleModal").classList.add("active");
+      }
+
+      async function editRule(ruleId) {
+        editingRuleId = ruleId;
+        document.getElementById("modalTitle").textContent = "编辑告警规则";
+        document.getElementById("ruleModal").classList.add("active");
+
+        try {
+          const response = await api.getRule(ruleId);
+          const rule = response.rule;
+
+          document.getElementById("ruleId").value = rule.rule_id;
+          document.getElementById("ruleId").disabled = true;
+          document.getElementById("eventType").value = rule.event_type;
+          document.getElementById("alertLevel").value =
+            rule.alert_level || "INFO";
+          document.getElementById("messageTemplate").value =
+            rule.message_template;
+          document.getElementById("ruleEnabled").checked =
+            rule.enabled !== false;
+
+          // 如果是自定义事件类型
+          const eventTypeSelect = document.getElementById("eventType");
+          const options = Array.from(eventTypeSelect.options).map(
+            (opt) => opt.value
+          );
+          if (!options.includes(rule.event_type)) {
+            eventTypeSelect.value = "CUSTOM";
+            document.getElementById("customEventTypeGroup").style.display =
+              "block";
+            document.getElementById("customEventType").value = rule.event_type;
+          }
+        } catch (error) {
+          alert("加载规则信息失败: " + error.message);
+          hideRuleModal();
+        }
+      }
+
+      function hideRuleModal() {
+        document.getElementById("ruleModal").classList.remove("active");
+        document.getElementById("ruleForm").reset();
+        editingRuleId = null;
+        document.getElementById("ruleId").disabled = false;
+        document.getElementById("customEventTypeGroup").style.display = "none";
+      }
+
+      async function submitRuleForm(event) {
+        event.preventDefault();
+
+        const ruleId = document.getElementById("ruleId").value.trim();
+        let eventType = document.getElementById("eventType").value;
+
+        // 处理自定义事件类型
+        if (eventType === "CUSTOM") {
+          const customType = document
+            .getElementById("customEventType")
+            .value.trim();
+          if (!customType) {
+            alert("请输入自定义事件类型");
+            return;
+          }
+          eventType = customType;
+        }
+
+        const alertLevel = document.getElementById("alertLevel").value;
+        const messageTemplate = document
+          .getElementById("messageTemplate")
+          .value.trim();
+        const enabled = document.getElementById("ruleEnabled").checked;
+
+        const ruleData = {
+          enabled: enabled,
+          event_type: eventType,
+          alert_level: alertLevel,
+          message_template: messageTemplate,
+        };
+
+        try {
+          if (editingRuleId) {
+            await api.updateRule(editingRuleId, ruleData);
+            alert("规则更新成功！");
+          } else {
+            ruleData.rule_id = ruleId;
+            await api.createRule(ruleData);
+            alert("规则创建成功！");
+          }
+
+          hideRuleModal();
+          loadRules();
+        } catch (error) {
+          alert(`${editingRuleId ? "更新" : "创建"}规则失败: ` + error.message);
+        }
+      }
+
+      async function toggleRule(ruleId) {
+        try {
+          await api.toggleRule(ruleId);
+          loadRules();
+        } catch (error) {
+          alert("切换规则状态失败: " + error.message);
+        }
+      }
+
+      async function deleteRule(ruleId) {
+        if (!confirm(`确定要删除规则 ${ruleId} 吗？`)) {
+          return;
+        }
+
+        try {
+          await api.deleteRule(ruleId);
+          alert("删除成功");
+          loadRules();
+        } catch (error) {
+          alert("删除失败: " + error.message);
+        }
+      }
+
+      function escapeHtml(text) {
+        const div = document.createElement("div");
+        div.textContent = text;
+        return div.innerHTML;
+      }
+
+      // 监听事件类型选择变化
+      document
+        .getElementById("eventType")
+        .addEventListener("change", function () {
+          const customGroup = document.getElementById("customEventTypeGroup");
+          customGroup.style.display =
+            this.value === "CUSTOM" ? "block" : "none";
+        });
+    </script>
+  </body>
+</html>

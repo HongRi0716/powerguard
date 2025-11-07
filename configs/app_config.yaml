@@ -1,0 +1,81 @@
+# PowerGuard V2 主配置文件
+
+# 检测配置
+detection:
+  type: "owlv2" # 可选: owlv2, groundingdino
+
+# OWLv2 配置
+owlv2:
+  model_name: "google/owlv2-base-patch16"
+  device: "cuda" # cuda 或 cpu
+  threshold: 0.1
+
+# GroundingDINO 配置（可选）
+groundingdino:
+  config_path: "data/checkpoints/GroundingDINO/GroundingDINO_SwinT_OGC.py"
+  checkpoint_path: "data/checkpoints/groundingdino_swint_ogc.pth"
+  device: "cuda"
+  box_threshold: 0.35
+  text_threshold: 0.25
+
+# 分割配置
+segmentation:
+  enabled: true
+  provider: "sam" # 可选: sam, sam2
+  # SAM 配置
+  sam:
+    model_type: "vit_b" # 可选: vit_h, vit_l, vit_b
+    checkpoint_path: "data/checkpoints/sam_vit_b_01ec64.pth"
+    device: "cuda"
+  # SAM2 配置（可选）
+  sam2:
+    model_type: "sam2.1_hiera_base_plus"
+    checkpoint_path: "data/checkpoints/sam2.1_hiera_base_plus.pt"
+    device: "cuda"
+
+# 跟踪器配置
+tracker:
+  type: "deaot" # 可选: bytetrack, deaot, sam2
+  # ByteTrack 配置
+  track_activation_threshold: 0.25
+  lost_track_buffer: 30
+  minimum_matching_threshold: 0.8
+  frame_rate: 30
+  # DeAOT 配置（当 type=deaot 时使用）
+  checkpoint_path: "data/checkpoints/R50_DeAOTL_PRE_YTB_DAV.pth"
+  long_term_mem_gap: 9999
+  max_len_long_term: 9999
+  # SAM2 配置（当 type=sam2 时使用）
+  model_type: "sam2.1_hiera_base_plus"
+  sam2_checkpoint_path: "data/checkpoints/sam2.1_hiera_base_plus.pt"
+  device: "cuda"
+  # SAM-DeAOT 集成配置（可选）
+  enable_sam_prompts: false # 是否启用SAM提示功能
+  resegment_interval: 10 # 每N帧重新分割一次（0=禁用）
+
+# 人脸识别配置
+face:
+  detector:
+    model_selection: 0
+    min_detection_confidence: 0.5
+  recognizer:
+    model_path: "data/checkpoints/buffalo_l.onnx"
+    known_faces_dir: "data/faces/known"
+    threshold: 0.3
+  metadata_path: "data/faces/metadata.json"
+
+# 区域监控配置
+zone:
+  config_path: "configs/system_configs/zones.yaml"
+  video_resolution_wh: [1920, 1080]
+
+# 事件处理配置
+event:
+  alert_config_path: "configs/system_configs/alerts.yaml"
+  storage_path: "data/events/events.json"
+
+# 服务器配置
+server:
+  host: "0.0.0.0"
+  port: 8000
+  debug: false

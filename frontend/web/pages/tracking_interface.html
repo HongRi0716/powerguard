@@ -1253,6 +1253,7 @@
       let frameData = [];
       let currentVideo = null;
       let animationFrameId = null;
+      let currentTrackingObjects = []; // 保存当前帧的跟踪对象
 
       // 媒体源相关
       let mediaSourceType = null; // 'file', 'webcam', 'ipcamera'
@@ -1722,77 +1723,210 @@
         if (!isPlaying || !currentVideo) return;
 
         try {
-          currentVideo.currentTime = currentFrame / 30;
+          const targetTime = currentFrame / 30;
 
-          // 等待视频帧加载
-          await new Promise((resolve) => {
-            if (currentVideo.readyState >= 2) {
-              resolve();
-            } else {
-              currentVideo.addEventListener("loadeddata", resolve, {
-                once: true,
-              });
-            }
-          });
+          // 只有当时间变化较大时才设置currentTime
+          if (Math.abs(currentVideo.currentTime - targetTime) > 0.1) {
+            currentVideo.currentTime = targetTime;
 
-          ctx.drawImage(currentVideo, 0, 0, canvas.width, canvas.height);
-
-          // 如果已初始化跟踪，调用后端API获取跟踪结果
-          if (trackingInitialized) {
+            // 等待视频seek完成，使用seeked事件，带超时和降级策略
             try {
-              const frameData = canvas.toDataURL("image/png");
-              const response = await fetch(
-                "/api/v1/video/advanced/track_frame",
-                {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({
-                    frame_data: frameData,
-                    frame_idx: currentFrame,
-                  }),
-                }
-              );
-
-              if (response.ok) {
-                const result = await response.json();
-                if (result.success) {
-                  // 更新跟踪对象信息
-                  updateTrackedObjects(result.objects);
-
-                  // 显示掩码叠加
-                  if (result.mask_overlay) {
-                    await displayMaskOverlay(result.mask_overlay);
+              await new Promise((resolve, reject) => {
+                let resolved = false;
+                const timeout = setTimeout(() => {
+                  if (!resolved) {
+                    resolved = true;
+                    // 超时后检查是否已经接近目标位置，如果是则继续
+                    if (Math.abs(currentVideo.currentTime - targetTime) < 0.2) {
+                      resolve();
+                    } else {
+                      // 降级：直接继续，不等待seek完成
+                      console.warn("视频seek超时，但继续播放");
+                      resolve();
+                    }
                   }
+                }, 2000); // 增加到2秒超时
 
-                  // 绘制边界框
-                  if (result.objects) {
-                    result.objects.forEach((obj, idx) => {
-                      drawTrackingBox(obj.box, obj.id, obj.confidence);
+                const onSeeked = () => {
+                  if (!resolved) {
+                    resolved = true;
+                    clearTimeout(timeout);
+                    currentVideo.removeEventListener("seeked", onSeeked);
+                    resolve();
+                  }
+                };
+
+                // 如果视频已经准备好
+                if (currentVideo.readyState >= 2) {
+                  // 检查是否已经在目标位置
+                  if (Math.abs(currentVideo.currentTime - targetTime) < 0.01) {
+                    resolved = true;
+                    clearTimeout(timeout);
+                    resolve();
+                  } else {
+                    // 监听seeked事件
+                    currentVideo.addEventListener("seeked", onSeeked, {
+                      once: true,
                     });
+                    // 同时使用轮询作为降级方案
+                    const checkInterval = setInterval(() => {
+                      if (
+                        Math.abs(currentVideo.currentTime - targetTime) < 0.05
+                      ) {
+                        if (!resolved) {
+                          resolved = true;
+                          clearTimeout(timeout);
+                          clearInterval(checkInterval);
+                          currentVideo.removeEventListener("seeked", onSeeked);
+                          resolve();
+                        }
+                      }
+                    }, 50); // 每50ms检查一次
+
+                    // 清理轮询
+                    setTimeout(() => {
+                      clearInterval(checkInterval);
+                    }, 2000);
                   }
+                } else {
+                  // 如果视频还没准备好，等待loadeddata
+                  currentVideo.addEventListener(
+                    "loadeddata",
+                    () => {
+                      currentVideo.addEventListener("seeked", onSeeked, {
+                        once: true,
+                      });
+                    },
+                    { once: true }
+                  );
+                }
+              });
+            } catch (seekError) {
+              // seek失败不影响播放，记录警告并继续
+              console.warn("视频seek失败，继续播放:", seekError);
+            }
+          }
+
+          // 绘制当前帧（即使seek未完成也尝试绘制）
+          try {
+            ctx.drawImage(currentVideo, 0, 0, canvas.width, canvas.height);
+          } catch (drawError) {
+            // 如果绘制失败，等待一小段时间后重试
+            await new Promise((resolve) => setTimeout(resolve, 50));
+            try {
+              ctx.drawImage(currentVideo, 0, 0, canvas.width, canvas.height);
+            } catch (retryError) {
+              console.warn("无法绘制视频帧:", retryError);
+            }
+          }
+
+          // 先绘制上一帧的跟踪结果（如果有）
+          if (currentTrackingObjects && currentTrackingObjects.length > 0) {
+            currentTrackingObjects.forEach((obj) => {
+              if (
+                obj.box &&
+                obj.id !== undefined &&
+                obj.confidence !== undefined
+              ) {
+                drawTrackingBox(obj.box, obj.id, obj.confidence);
+              }
+            });
+          }
+
+          // 如果已初始化跟踪，异步调用后端API获取跟踪结果（不阻塞播放）
+          if (trackingInitialized) {
+            // 使用setTimeout让API调用不阻塞下一帧的渲染
+            setTimeout(async () => {
+              if (!isPlaying) return; // 检查是否还在播放
+
+              try {
+                const frameData = canvas.toDataURL("image/png");
+                const response = await fetch(
+                  "/api/v1/video/advanced/track_frame",
+                  {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      frame_data: frameData,
+                      frame_idx: currentFrame,
+                    }),
+                  }
+                );
+
+                if (response.ok && isPlaying) {
+                  const result = await response.json();
+                  if (result.success) {
+                    // 保存跟踪结果供下一帧使用
+                    currentTrackingObjects = result.objects || [];
+
+                    // 更新跟踪对象信息
+                    updateTrackedObjects(result.objects);
+
+                    // 显示掩码叠加
+                    if (result.mask_overlay) {
+                      await displayMaskOverlay(result.mask_overlay);
+                    }
+
+                    // 重新绘制当前帧和跟踪框（确保跟踪框显示）
+                    if (isPlaying && currentVideo) {
+                      try {
+                        ctx.drawImage(
+                          currentVideo,
+                          0,
+                          0,
+                          canvas.width,
+                          canvas.height
+                        );
+                        if (result.objects && result.objects.length > 0) {
+                          result.objects.forEach((obj) => {
+                            if (
+                              obj.box &&
+                              obj.id !== undefined &&
+                              obj.confidence !== undefined
+                            ) {
+                              drawTrackingBox(obj.box, obj.id, obj.confidence);
+                            }
+                          });
+                        }
+                        // 重绘标记
+                        points.forEach((p) => drawPoint(p.x, p.y, p.label));
+                        boxes.forEach((b) => drawBox(b.x1, b.y1, b.x2, b.y2));
+                      } catch (redrawError) {
+                        console.warn("重绘跟踪框失败:", redrawError);
+                      }
+                    }
+                  }
+                }
+              } catch (apiError) {
+                console.error("跟踪API调用失败:", apiError);
+                // 降级：仅重绘标记
+                if (isPlaying) {
+                  points.forEach((p) => drawPoint(p.x, p.y, p.label));
+                  boxes.forEach((b) => drawBox(b.x1, b.y1, b.x2, b.y2));
                 }
               }
-            } catch (apiError) {
-              console.error("跟踪API调用失败:", apiError);
-              // 降级：仅重绘标记
-              points.forEach((p) => drawPoint(p.x, p.y, p.label));
-              boxes.forEach((b) => drawBox(b.x1, b.y1, b.x2, b.y2));
-            }
+            }, 0);
           } else {
             // 未初始化跟踪，仅重绘标记
             points.forEach((p) => drawPoint(p.x, p.y, p.label));
             boxes.forEach((b) => drawBox(b.x1, b.y1, b.x2, b.y2));
+            currentTrackingObjects = []; // 清空跟踪对象
           }
 
           currentFrame++;
           if (currentFrame >= totalFrames) {
             currentFrame = 0;
+            isPlaying = false;
+            document.getElementById("btnPlayPause").textContent = "▶️";
+            addLog("视频播放完成", "info");
+            return;
           }
 
           updateTimeDisplay();
           updateProgressBar();
           updateFPS();
 
+          // 继续下一帧
           animationFrameId = requestAnimationFrame(playVideo);
         } catch (error) {
           console.error("播放视频时出错:", error);
@@ -1821,6 +1955,7 @@
       function stopVideo() {
         stopAllMediaSources();
         document.getElementById("btnPlayPause").textContent = "▶️";
+        currentTrackingObjects = []; // 清空跟踪对象
 
         // 重绘当前帧
         if (currentVideo && !isNaN(currentVideo.currentTime)) {
@@ -1848,6 +1983,19 @@
 
         ctx.drawImage(currentVideo, 0, 0, canvas.width, canvas.height);
 
+        // 先绘制上一帧的跟踪结果（如果有）
+        if (currentTrackingObjects && currentTrackingObjects.length > 0) {
+          currentTrackingObjects.forEach((obj) => {
+            if (
+              obj.box &&
+              obj.id !== undefined &&
+              obj.confidence !== undefined
+            ) {
+              drawTrackingBox(obj.box, obj.id, obj.confidence);
+            }
+          });
+        }
+
         // 如果已初始化跟踪，获取当前帧的跟踪结果
         if (trackingInitialized) {
           try {
@@ -1864,8 +2012,19 @@
             if (response.ok) {
               const result = await response.json();
               if (result.success && result.objects) {
+                // 保存跟踪结果
+                currentTrackingObjects = result.objects;
+
+                // 重新绘制当前帧和跟踪框
+                ctx.drawImage(currentVideo, 0, 0, canvas.width, canvas.height);
                 result.objects.forEach((obj) => {
-                  drawTrackingBox(obj.box, obj.id, obj.confidence);
+                  if (
+                    obj.box &&
+                    obj.id !== undefined &&
+                    obj.confidence !== undefined
+                  ) {
+                    drawTrackingBox(obj.box, obj.id, obj.confidence);
+                  }
                 });
                 updateTrackedObjects(result.objects);
               }
@@ -1877,6 +2036,7 @@
           // 未初始化跟踪，重绘标记
           points.forEach((p) => drawPoint(p.x, p.y, p.label));
           boxes.forEach((b) => drawBox(b.x1, b.y1, b.x2, b.y2));
+          currentTrackingObjects = []; // 清空跟踪对象
         }
 
         updateTimeDisplay();

@@ -836,6 +836,39 @@ async def track_frame_advanced(request: TrackingUpdateRequest):
 
         detections = result.get("detections")
 
+        # 如果检测结果没有mask，尝试使用分割服务生成mask
+        if len(detections) > 0 and (detections.mask is None or len(detections.mask) == 0):
+            logger.debug("跟踪结果缺少mask，尝试使用分割服务生成")
+            if tracking_service.segmentor and tracking_service.segmentor.is_available():
+                try:
+                    # 为每个跟踪框生成mask
+                    masks = []
+                    for i in range(len(detections)):
+                        box = detections.xyxy[i]
+                        mask = tracking_service.segmentor.segment_from_box(
+                            frame, box)
+                        if mask is not None:
+                            # 确保mask是2D数组
+                            if isinstance(mask, np.ndarray):
+                                if mask.ndim == 3:
+                                    mask = mask[0]
+                                masks.append(mask)
+                            else:
+                                # 如果分割失败，创建空mask
+                                masks.append(
+                                    np.zeros(frame.shape[:2], dtype=bool))
+                        else:
+                            masks.append(np.zeros(frame.shape[:2], dtype=bool))
+
+                    if len(masks) > 0:
+                        # 更新detections添加mask
+                        detections.mask = np.array(masks)
+                        logger.debug(f"成功为 {len(masks)} 个对象生成mask")
+                except Exception as e:
+                    logger.warning(f"生成mask失败: {e}")
+            else:
+                logger.debug("分割服务不可用，无法生成mask")
+
         # 准备返回的对象信息
         tracked_objects = []
         if len(detections) > 0:
@@ -847,6 +880,7 @@ async def track_frame_advanced(request: TrackingUpdateRequest):
                 }
 
                 # 添加掩码信息（如果有）
+                center_calculated = False
                 if detections.mask is not None and i < len(detections.mask):
                     mask = detections.mask[i]
                     # 计算掩码的中心点和面积
@@ -854,6 +888,17 @@ async def track_frame_advanced(request: TrackingUpdateRequest):
                         ys, xs = np.where(mask > 0)
                         obj_info["center"] = [int(xs.mean()), int(ys.mean())]
                         obj_info["area"] = int(mask.sum())
+                        center_calculated = True
+
+                # 如果没有mask或mask为空，使用box中心作为降级方案
+                if not center_calculated:
+                    box = detections.xyxy[i]
+                    center_x = int((box[0] + box[2]) / 2)
+                    center_y = int((box[1] + box[3]) / 2)
+                    obj_info["center"] = [center_x, center_y]
+                    box_width = int(box[2] - box[0])
+                    box_height = int(box[3] - box[1])
+                    obj_info["area"] = box_width * box_height
 
                 tracked_objects.append(obj_info)
 

@@ -460,3 +460,4 @@ http://localhost:8000/tracking_interface.html
 **文档创建时间**: 2025-11-07  
 **PowerGuard V2 版本**: v2.0-unified  
 **更新状态**: ✅ 前端统一完成
+

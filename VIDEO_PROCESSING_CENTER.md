@@ -282,3 +282,4 @@ let currentProcessingMode = "tracking"; // "tracking" 或 "monitor"
 **页面路径**: `powerGuardV2/frontend/tracking_interface.html`
 
 **访问地址**: `http://localhost:8000/tracking_interface.html`
+

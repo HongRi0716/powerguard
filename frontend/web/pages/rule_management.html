@@ -94,31 +94,6 @@
         color: white;
       }
 
-      .detail-grid {
-        display: grid;
-        grid-template-columns: repeat(2, 1fr);
-        gap: var(--spacing-md);
-      }
-
-      .detail-item {
-        display: flex;
-        flex-direction: column;
-        gap: var(--spacing-xs);
-      }
-
-      .btn-icon {
-        background: transparent;
-        border: none;
-        font-size: 20px;
-        cursor: pointer;
-        padding: 4px;
-        color: var(--text-primary);
-      }
-
-      .btn-icon:hover {
-        opacity: 0.7;
-      }
-
       .rule-actions {
         display: flex;
         gap: var(--spacing-sm);
@@ -398,15 +373,11 @@
                 <div class="detail-grid" style="display: grid; gap: var(--spacing-md);">
                   <div class="detail-item">
                     <label style="font-weight: 600; color: var(--text-secondary);">规则ID</label>
-                    <span style="font-size: 16px;">${escapeHtml(
-                      rule.rule_id
-                    )}</span>
+                    <span style="font-size: 16px;">${escapeHtml(rule.rule_id)}</span>
                   </div>
                   <div class="detail-item">
                     <label style="font-weight: 600; color: var(--text-secondary);">状态</label>
-                    <span class="rule-status ${
-                      enabled ? "enabled" : "disabled"
-                    }">
+                    <span class="rule-status ${enabled ? "enabled" : "disabled"}">
                       ${enabled ? "已启用" : "已禁用"}
                     </span>
                   </div>
@@ -422,19 +393,11 @@
                   </div>
                   <div class="detail-item">
                     <label style="font-weight: 600; color: var(--text-secondary);">创建时间</label>
-                    <span>${
-                      rule.created_at
-                        ? new Date(rule.created_at).toLocaleString()
-                        : "未知"
-                    }</span>
+                    <span>${rule.created_at ? new Date(rule.created_at).toLocaleString() : "未知"}</span>
                   </div>
                   <div class="detail-item">
                     <label style="font-weight: 600; color: var(--text-secondary);">更新时间</label>
-                    <span>${
-                      rule.updated_at
-                        ? new Date(rule.updated_at).toLocaleString()
-                        : "未知"
-                    }</span>
+                    <span>${rule.updated_at ? new Date(rule.updated_at).toLocaleString() : "未知"}</span>
                   </div>
                   <div class="detail-item" style="grid-column: 1 / -1;">
                     <label style="font-weight: 600; color: var(--text-secondary);">消息模板</label>

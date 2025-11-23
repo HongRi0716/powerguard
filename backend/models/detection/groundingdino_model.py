@@ -42,7 +42,14 @@ TEXT_THRESHOLD = 0.25  # Often requires a separate text confidence threshold
 class GroundingDINOModel:
     """Wrapper for loading and running the GroundingDINO model."""
 
-    def __init__(self, config_path: str, checkpoint_path: str, device: str = 'cuda'):
+    def __init__(
+        self,
+        config_path: str,
+        checkpoint_path: str,
+        device: str = 'cuda',
+        box_threshold: float = BOX_THRESHOLD,
+        text_threshold: float = TEXT_THRESHOLD,
+    ):
         """
         Initializes and loads the GroundingDINO model.
 
@@ -50,6 +57,8 @@ class GroundingDINOModel:
             config_path (str): Path to the GroundingDINO model config file (e.g., *.py).
             checkpoint_path (str): Path to the GroundingDINO model checkpoint file (.pth).
             device (str): Device to load the model onto ('cuda' or 'cpu').
+            box_threshold (float): Default bounding box confidence threshold.
+            text_threshold (float): Default text confidence threshold.
         """
         if not GROUNDINGDINO_AVAILABLE:
             raise ImportError(
@@ -59,6 +68,12 @@ class GroundingDINOModel:
         self.checkpoint_path = checkpoint_path
         self.device = torch.device(device)
         self.model = None
+        self.box_threshold = float(
+            box_threshold if box_threshold is not None else BOX_THRESHOLD
+        )
+        self.text_threshold = float(
+            text_threshold if text_threshold is not None else TEXT_THRESHOLD
+        )
         # Add processor if needed (e.g., Hugging Face implementation)
         # self.processor = None
 

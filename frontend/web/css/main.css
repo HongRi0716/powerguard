@@ -43,30 +43,6 @@
   --spacing-xl: 2rem;
 }
 
-/* 暗色主题 */
-[data-theme="dark"] {
-  --primary-color: #3b82f6;
-  --secondary-color: #10b981;
-  --danger-color: #ef4444;
-  --warning-color: #f59e0b;
-  --info-color: #60a5fa;
-
-  --bg-primary: #1f2937;
-  --bg-secondary: #111827;
-  --bg-tertiary: #374151;
-  --bg-dark: #0f172a;
-
-  --text-primary: #f9fafb;
-  --text-secondary: #d1d5db;
-  --text-light: #9ca3af;
-
-  --border-color: #374151;
-
-  --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.3);
-  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.4);
-  --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.5);
-}
-
 body {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
     "Helvetica Neue", Arial, sans-serif;
@@ -74,13 +50,6 @@ body {
   line-height: 1.6;
   color: var(--text-primary);
   background-color: var(--bg-secondary);
-  transition: background-color 0.3s ease, color 0.3s ease;
-}
-
-/* 确保导航栏容器存在 */
-#appNavbar {
-  position: relative;
-  z-index: 1000;
 }
 
 /* 顶部导航栏 */
@@ -186,22 +155,6 @@ body {
   max-width: 1400px;
   margin: 0 auto;
   padding: var(--spacing-xl);
-  min-height: calc(100vh - 70px);
-}
-
-/* 页面容器统一布局 */
-.page-container {
-  display: flex;
-  flex-direction: column;
-  min-height: 100vh;
-}
-
-.page-container > #appNavbar {
-  flex-shrink: 0;
-}
-
-.page-container > .main-content {
-  flex: 1;
 }
 
 /* 通用按钮样式 */
@@ -288,46 +241,21 @@ body {
   font-size: 16px;
 }
 
-/* 加载状态 */
-.loading-overlay {
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  background: rgba(0, 0, 0, 0.5);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 9999;
-}
-
-.loading-spinner {
-  width: 50px;
-  height: 50px;
-  border: 4px solid var(--border-color);
+/* 加载动画 */
+.loading {
+  display: inline-block;
+  width: 20px;
+  height: 20px;
+  border: 3px solid var(--border-color);
   border-top-color: var(--primary-color);
   border-radius: 50%;
   animation: spin 1s linear infinite;
 }
 
-/* 错误提示 */
-.error-message {
-  background-color: rgba(239, 68, 68, 0.1);
-  color: var(--danger-color);
-  padding: var(--spacing-md);
-  border-radius: var(--border-radius);
-  border-left: 4px solid var(--danger-color);
-  margin: var(--spacing-md) 0;
-}
-
-.success-message {
-  background-color: rgba(16, 185, 129, 0.1);
-  color: var(--secondary-color);
-  padding: var(--spacing-md);
-  border-radius: var(--border-radius);
-  border-left: 4px solid var(--secondary-color);
-  margin: var(--spacing-md) 0;
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 /* 响应式设计 */
@@ -349,35 +277,9 @@ body {
   }
 }
 
-/* 表单元素样式统一 */
-input[type="text"],
-input[type="number"],
-input[type="email"],
-input[type="password"],
-input[type="date"],
-input[type="time"],
-textarea,
-select {
-  padding: var(--spacing-sm);
-  border: 1px solid var(--border-color);
-  border-radius: var(--border-radius);
-  background-color: var(--bg-primary);
-  color: var(--text-primary);
-  font-size: 14px;
-  transition: border-color 0.3s ease, background-color 0.3s ease;
-}
-
-input:focus,
-textarea:focus,
-select:focus {
-  outline: none;
-  border-color: var(--primary-color);
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
-}
-
-input[type="checkbox"],
-input[type="radio"] {
-  accent-color: var(--primary-color);
+/* 工具类 */
+.text-center {
+  text-align: center;
 }
 
 .mt-1 {

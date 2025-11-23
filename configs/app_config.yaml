@@ -2,7 +2,7 @@
 
 # 检测配置
 detection:
-  type: "owlv2" # 可选: owlv2, groundingdino
+  type: "groundingdino" # 可选: owlv2, groundingdino
 
 # OWLv2 配置
 owlv2:

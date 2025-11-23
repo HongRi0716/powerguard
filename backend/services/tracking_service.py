@@ -6,6 +6,8 @@ from services.zone_service import ZoneService
 from services.face_service import FaceService
 from services.detection_service import DetectionService
 from services.segmentation_service import SegmentationService
+
+import os
 import logging
 import numpy as np
 import supervision as sv
@@ -115,6 +117,11 @@ class TrackingService:
                 from models.tracking.deaot_tracker import DeAOTTracker
                 checkpoint_path = tracker_config.get("checkpoint_path")
                 if checkpoint_path:
+                    # 解析相对路径
+                    if not os.path.isabs(checkpoint_path):
+                        project_root = Path(__file__).parent.parent.parent
+                        checkpoint_path = str(project_root / checkpoint_path)
+
                     self.tracker = DeAOTTracker(
                         checkpoint_path=checkpoint_path,
                         device=tracker_config.get("device", "cuda"),

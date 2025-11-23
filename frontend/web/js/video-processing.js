@@ -13,10 +13,13 @@
       let performanceChart = null;
       let fpsData = [];
       let frameData = [];
-      let currentVideo = null;
-      let animationFrameId = null;
+       let currentVideo = null;
+       let animationFrameId = null;
+       let currentTrackingObjects = []; // 保存当前帧的跟踪对象
+       let trackingHistory = {}; // 保存每个对象的轨迹历史 {id: [[x, y], ...]}
 
-      // 媒体源相�?      let mediaSourceType = null; // 'file', 'webcam', 'ipcamera'
+       // 媒体源相关
+       let mediaSourceType = null; // 'file', 'webcam', 'ipcamera'
       let webcamStream = null;
       let ipCameraWs = null;
       let webcamVideo = null;
@@ -27,7 +30,7 @@
       let fpsSum = 0;
 
       // ============================================================================
-      // 初始�?      // ============================================================================
+      // 初始�?      // ============================================================================
       document.addEventListener("DOMContentLoaded", () => {
         canvas = document.getElementById("canvas");
         ctx = canvas.getContext("2d");
@@ -36,7 +39,7 @@
         bindEvents();
         initPerformanceChart();
 
-        addLog("系统初始化完�?, "success");
+        addLog("系统初始化完�?, "success");
       });
 
       function initializeCanvas() {
@@ -49,14 +52,14 @@
         ctx.font = "24px Arial";
         ctx.textAlign = "center";
         ctx.fillText(
-          "📸 上传视频或图像开始跟�?,
+          "📸 上传视频或图像开始跟�?,
           canvas.width / 2,
           canvas.height / 2
         );
 
         updateResolutionDisplay();
 
-        // 初始化时禁用所有控制按�?        document.getElementById("btnInitialize").disabled = true;
+        // 初始化时禁用所有控制按�?        document.getElementById("btnInitialize").disabled = true;
         document.getElementById("btnPlayPause").disabled = true;
         document.getElementById("btnPrevFrame").disabled = true;
         document.getElementById("btnNextFrame").disabled = true;
@@ -93,7 +96,7 @@
 
             updateInstructions();
             clearMarkers();
-            addLog(`切换到提示模�? ${currentMode}`, "info");
+            addLog(`切换到提示模�? ${currentMode}`, "info");
           });
         });
 
@@ -165,7 +168,7 @@
           .addEventListener("click", nextFrame);
         document.getElementById("btnStop").addEventListener("click", stopVideo);
 
-        // 进度�?        document
+        // 进度�?        document
           .getElementById("progressBar")
           .addEventListener("click", handleProgressClick);
       }
@@ -206,7 +209,7 @@
           updateResolutionDisplay();
           addLog("图像加载成功", "success");
 
-          // 启用初始化按�?          document.getElementById("btnInitialize").disabled = false;
+          // 启用初始化按�?          document.getElementById("btnInitialize").disabled = false;
         };
         img.onerror = () => {
           addLog("图像加载失败", "error");
@@ -232,19 +235,19 @@
           updateTimeDisplay();
           updateResolutionDisplay();
 
-          // 显示第一�?          currentVideo.currentTime = 0;
+          // 显示第一�?          currentVideo.currentTime = 0;
           currentVideo.onseeked = () => {
             ctx.drawImage(currentVideo, 0, 0, canvas.width, canvas.height);
-            currentVideo.onseeked = null; // 只执行一�?          };
+            currentVideo.onseeked = null; // 只执行一�?          };
 
           addLog(
             `视频加载成功: ${currentVideo.duration.toFixed(
               1
-            )}�? ${totalFrames}帧`,
+            )}�? ${totalFrames}帧`,
             "success"
           );
 
-          // 启用所有控制按�?          document.getElementById("btnInitialize").disabled = false;
+          // 启用所有控制按�?          document.getElementById("btnInitialize").disabled = false;
           document.getElementById("btnPlayPause").disabled = false;
           document.getElementById("btnPrevFrame").disabled = false;
           document.getElementById("btnNextFrame").disabled = false;
@@ -253,7 +256,7 @@
 
         currentVideo.onerror = () => {
           addLog("视频加载失败", "error");
-          alert("无法加载视频文件，请确保文件格式正确（支持MP4, WebM, OGG�?);
+          alert("无法加载视频文件，请确保文件格式正确（支持MP4, WebM, OGG�?);
         };
 
         currentVideo.load();
@@ -277,7 +280,7 @@
         drawPoint(x, y, label);
 
         addLog(
-          `添加${label ? "前景" : "背景"}�? (${(x * 100).toFixed(1)}%, ${(
+          `添加${label ? "前景" : "背景"}�? (${(x * 100).toFixed(1)}%, ${(
             y * 100
           ).toFixed(1)}%)`,
           "info"
@@ -323,7 +326,7 @@
 
         isDrawing = false;
         redrawCanvas();
-        addLog(`添加边界�? ${boxes.length}个`, "info");
+        addLog(`添加边界�? ${boxes.length}个`, "info");
       }
 
       // ============================================================================
@@ -362,8 +365,11 @@
           ctx.fillRect(0, 0, canvas.width, canvas.height);
         }
 
-        points.forEach((p) => drawPoint(p.x, p.y, p.label));
-        boxes.forEach((b) => drawBox(b.x1, b.y1, b.x2, b.y2));
+        // 只在未初始化跟踪时绘制初始标注
+        if (!trackingInitialized) {
+          points.forEach((p) => drawPoint(p.x, p.y, p.label));
+          boxes.forEach((b) => drawBox(b.x1, b.y1, b.x2, b.y2));
+        }
       }
 
       // ============================================================================
@@ -371,7 +377,7 @@
       // ============================================================================
       async function initializeTracking() {
         if (currentMode === "point" && points.length === 0) {
-          alert("请先在图像上点击标记对象�?);
+          alert("请先在图像上点击标记对象�?);
           return;
         }
 
@@ -388,7 +394,7 @@
           }
         }
 
-        updateStatus("tracking", "正在初始�?..");
+        updateStatus("tracking", "正在初始�?..");
         addLog("开始初始化跟踪...", "info");
 
         try {
@@ -424,25 +430,44 @@
 
           const result = await response.json();
 
-          if (result.success) {
-            trackingInitialized = true;
-            updateStatus("ready", `已跟�?${result.object_count} 个对象`);
-            displayObjects(result.object_count);
-            document.getElementById("objectCount").textContent =
-              result.object_count;
-            addLog(`跟踪初始化成�? ${result.object_count}个对象`, "success");
+           if (result.success) {
+             trackingInitialized = true;
+             // 清空初始标注（重要！）
+             points = [];
+             boxes = [];
+             trackingHistory = {}; // 重置轨迹历史
+             
+             updateStatus("ready", `已跟踪 ${result.object_count} 个对象`);
+             displayObjects(result.object_count);
+             document.getElementById("objectCount").textContent =
+               result.object_count;
+             addLog(`跟踪初始化成功：${result.object_count}个对象`, "success");
 
-            if (result.mask_preview) {
-              displayMaskPreview(result.mask_preview);
-            }
-          } else {
-            throw new Error(result.message || "初始化失�?);
+             // 重新绘制画布（清除初始标注）
+             if (currentVideo) {
+               currentVideo.currentTime = currentFrame / 30;
+               await new Promise((resolve) => {
+                 currentVideo.onseeked = () => {
+                   resolve();
+                   currentVideo.onseeked = null;
+                 };
+               });
+               ctx.drawImage(currentVideo, 0, 0, canvas.width, canvas.height);
+             } else if (videoSource && videoSource.tagName === 'IMG') {
+               ctx.drawImage(videoSource, 0, 0, canvas.width, canvas.height);
+             }
+
+             if (result.mask_preview) {
+               await displayMaskPreview(result.mask_preview);
+             }
+           } else {
+            throw new Error(result.message || "初始化失�?);
           }
         } catch (error) {
-          console.error("初始化失�?", error);
-          alert("初始化失�? " + error.message);
-          updateStatus("idle", "等待初始�?);
-          addLog(`初始化失�? ${error.message}`, "error");
+          console.error("初始化失�?", error);
+          alert("初始化失�? " + error.message);
+          updateStatus("idle", "等待初始�?);
+          addLog(`初始化失�? ${error.message}`, "error");
         }
       }
 
@@ -462,7 +487,7 @@
 
         if (isPlaying) {
           playVideo();
-          addLog("开始播�?, "info");
+          addLog("开始播�?, "info");
         } else {
           if (animationFrameId) {
             cancelAnimationFrame(animationFrameId);
@@ -476,78 +501,219 @@
         if (!isPlaying || !currentVideo) return;
 
         try {
-          currentVideo.currentTime = currentFrame / 30;
-
-          // 等待视频帧加�?          await new Promise((resolve) => {
-            if (currentVideo.readyState >= 2) {
-              resolve();
-            } else {
-              currentVideo.addEventListener("loadeddata", resolve, {
-                once: true,
-              });
-            }
-          });
-
-          ctx.drawImage(currentVideo, 0, 0, canvas.width, canvas.height);
-
-          // 如果已初始化跟踪，调用后端API获取跟踪结果
-          if (trackingInitialized) {
+          const targetTime = currentFrame / 30;
+          
+          // 只有当时间变化较大时才设置currentTime
+          if (Math.abs(currentVideo.currentTime - targetTime) > 0.1) {
+            currentVideo.currentTime = targetTime;
+            
+            // 等待视频seek完成，使用seeked事件，带超时和降级策略
             try {
-              const frameData = canvas.toDataURL("image/png");
-              const response = await fetch(
-                "/api/v1/video/advanced/track_frame",
-                {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({
-                    frame_data: frameData,
-                    frame_idx: currentFrame,
-                  }),
+              await new Promise((resolve, reject) => {
+                let resolved = false;
+                const timeout = setTimeout(() => {
+                  if (!resolved) {
+                    resolved = true;
+                    // 超时后检查是否已经接近目标位置，如果是则继续
+                    if (Math.abs(currentVideo.currentTime - targetTime) < 0.2) {
+                      resolve();
+                    } else {
+                      // 降级：直接继续，不等待seek完成
+                      console.warn("视频seek超时，但继续播放");
+                      resolve();
+                    }
+                  }
+                }, 2000); // 增加到2秒超时
+                
+                const onSeeked = () => {
+                  if (!resolved) {
+                    resolved = true;
+                    clearTimeout(timeout);
+                    currentVideo.removeEventListener("seeked", onSeeked);
+                    resolve();
+                  }
+                };
+                
+                // 如果视频已经准备好
+                if (currentVideo.readyState >= 2) {
+                  // 检查是否已经在目标位置
+                  if (Math.abs(currentVideo.currentTime - targetTime) < 0.01) {
+                    resolved = true;
+                    clearTimeout(timeout);
+                    resolve();
+                  } else {
+                    // 监听seeked事件
+                    currentVideo.addEventListener("seeked", onSeeked, { once: true });
+                    // 同时使用轮询作为降级方案
+                    const checkInterval = setInterval(() => {
+                      if (Math.abs(currentVideo.currentTime - targetTime) < 0.05) {
+                        if (!resolved) {
+                          resolved = true;
+                          clearTimeout(timeout);
+                          clearInterval(checkInterval);
+                          currentVideo.removeEventListener("seeked", onSeeked);
+                          resolve();
+                        }
+                      }
+                    }, 50); // 每50ms检查一次
+                    
+                    // 清理轮询
+                    setTimeout(() => {
+                      clearInterval(checkInterval);
+                    }, 2000);
+                  }
+                } else {
+                  // 如果视频还没准备好，等待loadeddata
+                  currentVideo.addEventListener("loadeddata", () => {
+                    currentVideo.addEventListener("seeked", onSeeked, { once: true });
+                  }, { once: true });
                 }
-              );
+              });
+            } catch (seekError) {
+              // seek失败不影响播放，记录警告并继续
+              console.warn("视频seek失败，继续播放:", seekError);
+            }
+          }
 
-              if (response.ok) {
-                const result = await response.json();
-                if (result.success) {
-                  // 更新跟踪对象信息
-                  updateTrackedObjects(result.objects);
+          // 绘制当前帧（即使seek未完成也尝试绘制）
+          try {
+            ctx.drawImage(currentVideo, 0, 0, canvas.width, canvas.height);
+          } catch (drawError) {
+            // 如果绘制失败，等待一小段时间后重试
+            await new Promise(resolve => setTimeout(resolve, 50));
+            try {
+              ctx.drawImage(currentVideo, 0, 0, canvas.width, canvas.height);
+            } catch (retryError) {
+              console.warn("无法绘制视频帧:", retryError);
+            }
+          }
 
-                  // 显示掩码叠加
-                  if (result.mask_overlay) {
-                    await displayMaskOverlay(result.mask_overlay);
+           // 先绘制上一帧的跟踪结果（如果有）
+           if (trackingInitialized && currentTrackingObjects && currentTrackingObjects.length > 0) {
+             // 绘制轨迹历史
+             drawTrackingTrajectories();
+             
+             // 绘制跟踪框
+             currentTrackingObjects.forEach((obj) => {
+               if (obj.box && obj.id !== undefined && obj.confidence !== undefined) {
+                 drawTrackingBox(obj.box, obj.id, obj.confidence);
+               }
+             });
+           } else if (!trackingInitialized) {
+             // 未初始化跟踪时，才绘制初始标注
+             points.forEach((p) => drawPoint(p.x, p.y, p.label));
+             boxes.forEach((b) => drawBox(b.x1, b.y1, b.x2, b.y2));
+           }
+
+           // 如果已初始化跟踪，异步调用后端API获取跟踪结果（不阻塞播放）
+           if (trackingInitialized) {
+            // 使用setTimeout让API调用不阻塞下一帧的渲染
+            setTimeout(async () => {
+              if (!isPlaying) return; // 检查是否还在播放
+              
+              try {
+                const frameData = canvas.toDataURL("image/png");
+                const response = await fetch(
+                  "/api/v1/video/advanced/track_frame",
+                  {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      frame_data: frameData,
+                      frame_idx: currentFrame,
+                    }),
                   }
+                );
 
-                  // 绘制边界�?                  if (result.objects) {
-                    result.objects.forEach((obj, idx) => {
-                      drawTrackingBox(obj.box, obj.id, obj.confidence);
-                    });
-                  }
+                 if (response.ok && isPlaying) {
+                   const result = await response.json();
+                   if (result.success) {
+                     // 保存跟踪结果供下一帧使用
+                     currentTrackingObjects = result.objects || [];
+                     
+                     // 更新轨迹历史
+                     if (result.objects && result.objects.length > 0) {
+                       result.objects.forEach((obj) => {
+                         if (obj.center && obj.id !== undefined) {
+                           if (!trackingHistory[obj.id]) {
+                             trackingHistory[obj.id] = [];
+                           }
+                           trackingHistory[obj.id].push([obj.center[0], obj.center[1]]);
+                           // 限制轨迹历史长度（保留最近50个点）
+                           if (trackingHistory[obj.id].length > 50) {
+                             trackingHistory[obj.id].shift();
+                           }
+                         }
+                       });
+                     }
+                     
+                     // 更新跟踪对象信息
+                     updateTrackedObjects(result.objects);
+
+                     // 重新绘制当前帧和跟踪框（确保跟踪框显示）
+                     if (isPlaying && currentVideo) {
+                       try {
+                         // 先绘制视频帧
+                         ctx.drawImage(currentVideo, 0, 0, canvas.width, canvas.height);
+                         
+                         // 显示掩码叠加（如果有）
+                         if (result.mask_overlay) {
+                           await displayMaskOverlay(result.mask_overlay);
+                         }
+                         
+                         // 绘制轨迹历史
+                         drawTrackingTrajectories();
+                         
+                         // 绘制跟踪框
+                         if (result.objects && result.objects.length > 0) {
+                           result.objects.forEach((obj) => {
+                             if (obj.box && obj.id !== undefined && obj.confidence !== undefined) {
+                               drawTrackingBox(obj.box, obj.id, obj.confidence);
+                             }
+                           });
+                         }
+                         // 注意：跟踪模式下不再绘制初始标注的点框
+                       } catch (redrawError) {
+                         console.warn("重绘跟踪框失败:", redrawError);
+                       }
+                     }
+                   }
+                 }
+              } catch (apiError) {
+                console.error("跟踪API调用失败:", apiError);
+                // 降级：仅重绘标记
+                if (isPlaying) {
+                  points.forEach((p) => drawPoint(p.x, p.y, p.label));
+                  boxes.forEach((b) => drawBox(b.x1, b.y1, b.x2, b.y2));
                 }
               }
-            } catch (apiError) {
-              console.error("跟踪API调用失败:", apiError);
-              // 降级：仅重绘标记
-              points.forEach((p) => drawPoint(p.x, p.y, p.label));
-              boxes.forEach((b) => drawBox(b.x1, b.y1, b.x2, b.y2));
-            }
-          } else {
-            // 未初始化跟踪，仅重绘标记
-            points.forEach((p) => drawPoint(p.x, p.y, p.label));
-            boxes.forEach((b) => drawBox(b.x1, b.y1, b.x2, b.y2));
-          }
+            }, 0);
+           } else {
+             // 未初始化跟踪，仅重绘标记
+             if (!trackingInitialized) {
+               points.forEach((p) => drawPoint(p.x, p.y, p.label));
+               boxes.forEach((b) => drawBox(b.x1, b.y1, b.x2, b.y2));
+             }
+             currentTrackingObjects = []; // 清空跟踪对象
+           }
 
           currentFrame++;
           if (currentFrame >= totalFrames) {
             currentFrame = 0;
+            isPlaying = false;
+            document.getElementById("btnPlayPause").textContent = "▶️";
+            addLog("视频播放完成", "info");
+            return;
           }
 
           updateTimeDisplay();
           updateProgressBar();
           updateFPS();
 
+          // 继续下一帧
           animationFrameId = requestAnimationFrame(playVideo);
         } catch (error) {
-          console.error("播放视频时出�?", error);
+          console.error("播放视频时出错:", error);
           addLog(`播放错误: ${error.message}`, "error");
           isPlaying = false;
           document.getElementById("btnPlayPause").textContent = "▶️";
@@ -573,8 +739,9 @@
       function stopVideo() {
         stopAllMediaSources();
         document.getElementById("btnPlayPause").textContent = "▶️";
+        currentTrackingObjects = []; // 清空跟踪对象
 
-        // 重绘当前�?        if (currentVideo && !isNaN(currentVideo.currentTime)) {
+        // 重绘当前�?        if (currentVideo && !isNaN(currentVideo.currentTime)) {
           currentVideo.currentTime = 0;
           updateFrame();
         } else {
@@ -599,7 +766,16 @@
 
         ctx.drawImage(currentVideo, 0, 0, canvas.width, canvas.height);
 
-        // 如果已初始化跟踪，获取当前帧的跟踪结�?        if (trackingInitialized) {
+        // 先绘制上一帧的跟踪结果（如果有）
+        if (currentTrackingObjects && currentTrackingObjects.length > 0) {
+          currentTrackingObjects.forEach((obj) => {
+            if (obj.box && obj.id !== undefined && obj.confidence !== undefined) {
+              drawTrackingBox(obj.box, obj.id, obj.confidence);
+            }
+          });
+        }
+
+        // 如果已初始化跟踪，获取当前帧的跟踪结�?        if (trackingInitialized) {
           try {
             const frameData = canvas.toDataURL("image/png");
             const response = await fetch("/api/v1/video/advanced/track_frame", {
@@ -611,21 +787,55 @@
               }),
             });
 
-            if (response.ok) {
-              const result = await response.json();
-              if (result.success && result.objects) {
-                result.objects.forEach((obj) => {
-                  drawTrackingBox(obj.box, obj.id, obj.confidence);
-                });
-                updateTrackedObjects(result.objects);
-              }
-            }
+             if (response.ok) {
+               const result = await response.json();
+               if (result.success && result.objects) {
+                 // 保存跟踪结果
+                 currentTrackingObjects = result.objects;
+                 
+                 // 更新轨迹历史
+                 if (result.objects && result.objects.length > 0) {
+                   result.objects.forEach((obj) => {
+                     if (obj.center && obj.id !== undefined) {
+                       if (!trackingHistory[obj.id]) {
+                         trackingHistory[obj.id] = [];
+                       }
+                       trackingHistory[obj.id].push([obj.center[0], obj.center[1]]);
+                       // 限制轨迹历史长度
+                       if (trackingHistory[obj.id].length > 50) {
+                         trackingHistory[obj.id].shift();
+                       }
+                     }
+                   });
+                 }
+                 
+                 // 重新绘制当前帧和跟踪框
+                 ctx.drawImage(currentVideo, 0, 0, canvas.width, canvas.height);
+                 
+                 // 显示掩码叠加（如果有）
+                 if (result.mask_overlay) {
+                   await displayMaskOverlay(result.mask_overlay);
+                 }
+                 
+                 // 绘制轨迹历史
+                 drawTrackingTrajectories();
+                 
+                 // 绘制跟踪框
+                 result.objects.forEach((obj) => {
+                   if (obj.box && obj.id !== undefined && obj.confidence !== undefined) {
+                     drawTrackingBox(obj.box, obj.id, obj.confidence);
+                   }
+                 });
+                 updateTrackedObjects(result.objects);
+               }
+             }
           } catch (error) {
             console.error("获取跟踪结果失败:", error);
           }
         } else {
-          // 未初始化跟踪，重绘标�?          points.forEach((p) => drawPoint(p.x, p.y, p.label));
+          // 未初始化跟踪，重绘标�?          points.forEach((p) => drawPoint(p.x, p.y, p.label));
           boxes.forEach((b) => drawBox(b.x1, b.y1, b.x2, b.y2));
+          currentTrackingObjects = []; // 清空跟踪对象
         }
 
         updateTimeDisplay();
@@ -766,7 +976,7 @@
           item.innerHTML = `
             <div class="object-header">
               <span class="object-id">对象 #${i}</span>
-              <span class="object-badge">跟踪�?/span>
+              <span class="object-badge">跟踪�?/span>
             </div>
             <div class="object-details">
               <div class="detail-item">
@@ -778,7 +988,7 @@
                 <span class="detail-value" id="obj-${i}-size">-</span>
               </div>
               <div class="detail-item">
-                <span class="detail-label">置信�?</span>
+                <span class="detail-label">置信�?</span>
                 <span class="detail-value" id="obj-${i}-conf">-</span>
               </div>
               <div class="detail-item">
@@ -811,7 +1021,7 @@
             sizeEl.textContent = `${width}x${height}`;
           }
 
-          // 更新置信�?          const confEl = document.getElementById(`obj-${objId}-conf`);
+          // 更新置信�?          const confEl = document.getElementById(`obj-${objId}-conf`);
           if (confEl && obj.confidence !== undefined) {
             confEl.textContent = `${(obj.confidence * 100).toFixed(1)}%`;
           }
@@ -827,7 +1037,7 @@
       function drawTrackingBox(box, trackerId, confidence) {
         const [x1, y1, x2, y2] = box;
 
-        // 绘制边界�?        ctx.strokeStyle = "#00ff00";
+        // 绘制边界�?        ctx.strokeStyle = "#00ff00";
         ctx.lineWidth = 3;
         ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
 
@@ -864,9 +1074,62 @@
         });
       }
 
-      function displayMaskOverlay(maskData) {
-        return displayMaskPreview(maskData);
-      }
+       function displayMaskOverlay(maskData) {
+         return new Promise((resolve, reject) => {
+           const img = new Image();
+           img.onload = () => {
+             try {
+               // 使用混合模式叠加掩码
+               ctx.globalAlpha = 0.4;
+               ctx.globalCompositeOperation = 'source-over';
+               ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+               ctx.globalAlpha = 1.0;
+               ctx.globalCompositeOperation = 'source-over';
+               resolve();
+             } catch (error) {
+               reject(error);
+             }
+           };
+           img.onerror = () => {
+             reject(new Error("无法加载掩码图像"));
+           };
+           img.src = maskData;
+         });
+       }
+
+       function drawTrackingTrajectories() {
+         // 绘制每个对象的轨迹历史
+         Object.keys(trackingHistory).forEach((trackId) => {
+           const trajectory = trackingHistory[trackId];
+           if (trajectory.length < 2) return;
+
+           // 根据trackId生成颜色
+           const hue = (parseInt(trackId) * 137.508) % 360;
+           ctx.strokeStyle = `hsl(${hue}, 70%, 50%)`;
+           ctx.lineWidth = 2;
+           ctx.beginPath();
+
+           // 绘制轨迹线
+           for (let i = 0; i < trajectory.length - 1; i++) {
+             const [x1, y1] = trajectory[i];
+             const [x2, y2] = trajectory[i + 1];
+             
+             if (i === 0) {
+               ctx.moveTo(x1, y1);
+             }
+             ctx.lineTo(x2, y2);
+           }
+           ctx.stroke();
+
+           // 绘制轨迹点
+           trajectory.forEach(([x, y], index) => {
+             ctx.fillStyle = `hsl(${hue}, 70%, 50%)`;
+             ctx.beginPath();
+             ctx.arc(x, y, 3, 0, 2 * Math.PI);
+             ctx.fill();
+           });
+         });
+       }
 
       // ============================================================================
       // 日志系统
@@ -895,19 +1158,19 @@
 
       function clearLogs() {
         document.getElementById("logContent").innerHTML = "";
-        addLog("日志已清�?, "info");
+        addLog("日志已清�?, "info");
       }
 
       // ============================================================================
       // 主题切换
       // ============================================================================
-      // 全局变量：当前处理模�?      let currentProcessingMode = "tracking"; // "tracking" �?"monitor"
+      // 全局变量：当前处理模�?      let currentProcessingMode = "tracking"; // "tracking" �?"monitor"
 
       // 切换处理模式
       function switchMode(mode) {
         currentProcessingMode = mode;
 
-        // 更新按钮状�?        const btnTracking = document.getElementById("btnModeTracking");
+        // 更新按钮状�?        const btnTracking = document.getElementById("btnModeTracking");
         const btnMonitor = document.getElementById("btnModeMonitor");
         const modeDesc = document.getElementById("modeDescription");
 
@@ -941,7 +1204,7 @@
           modeDesc.textContent =
             "实时监控模式：自动进行目标检测、人脸识别、区域监控和事件生成";
 
-          // 隐藏跟踪器和提示方式选择，显示监控功�?          document.getElementById("sectionTracker").style.display = "none";
+          // 隐藏跟踪器和提示方式选择，显示监控功�?          document.getElementById("sectionTracker").style.display = "none";
           document.getElementById("sectionMonitorFeatures").style.display =
             "block";
           // 隐藏提示方式选择区域
@@ -974,16 +1237,16 @@
           initPerformanceChart();
         }
 
-        addLog(`切换�?{newTheme === "dark" ? "深色" : "浅色"}主题`, "info");
+        addLog(`切换�?{newTheme === "dark" ? "深色" : "浅色"}主题`, "info");
       }
 
-      // 加载保存的主�?      const savedTheme = localStorage.getItem("theme");
+      // 加载保存的主�?      const savedTheme = localStorage.getItem("theme");
       if (savedTheme) {
         document.documentElement.setAttribute("data-theme", savedTheme);
       }
 
       // ============================================================================
-      // 设置对话�?      // ============================================================================
+      // 设置对话�?      // ============================================================================
       function showSettings() {
         addLog("打开设置面板", "info");
         alert(
@@ -997,9 +1260,9 @@
       function updateInstructions() {
         const instructions = {
           point:
-            "点击图像上的点来标记对象<br>�?左键: 前景�?(绿色)<br>�?右键: 背景�?(红色)",
-          box: "拖拽鼠标在图像上框选对象区�?br>�?可以框选多个对�?br>�?支持多目标同时跟�?,
-          text: '在输入框中输入文本描�?br>�?例如: "穿红色衣服的�?<br>�?系统会自动检测并分割',
+            "点击图像上的点来标记对象<br>�?左键: 前景�?(绿色)<br>�?右键: 背景�?(红色)",
+          box: "拖拽鼠标在图像上框选对象区�?br>�?可以框选多个对�?br>�?支持多目标同时跟�?,
+          text: '在输入框中输入文本描�?br>�?例如: "穿红色衣服的�?<br>�?系统会自动检测并分割',
         };
         document.getElementById("instructionsText").innerHTML =
           instructions[currentMode];
@@ -1016,7 +1279,7 @@
         points = [];
         boxes = [];
         redrawCanvas();
-        addLog("清除所有标�?, "info");
+        addLog("清除所有标�?, "info");
       }
 
       function resetAll() {
@@ -1028,9 +1291,9 @@
         totalFrames = 0;
         mediaSourceType = null;
 
-        updateStatus("idle", "等待初始�?);
+        updateStatus("idle", "等待初始�?);
         document.getElementById("objectsPanel").innerHTML =
-          '<div style="text-align: center; color: var(--text-tertiary); font-size: 13px; padding: 20px;">尚未初始化跟�?/div>';
+          '<div style="text-align: center; color: var(--text-tertiary); font-size: 13px; padding: 20px;">尚未初始化跟�?/div>';
 
         document.getElementById("objectCount").textContent = "0";
         document.getElementById("avgFps").textContent = "0";
@@ -1042,22 +1305,22 @@
         document.getElementById("ipCameraConfig").style.display = "none";
 
         initializeCanvas();
-        addLog("系统已重�?, "warning");
+        addLog("系统已重�?, "warning");
       }
 
-      // 更新CPU使用率（模拟�?      setInterval(() => {
+      // 更新CPU使用率（模拟�?      setInterval(() => {
         const usage = Math.floor(Math.random() * 30 + 20);
         document.getElementById("cpuUsage").textContent = usage + "%";
       }, 2000);
 
       // ============================================================================
-      // 媒体源管�?      // ============================================================================
+      // 媒体源管�?      // ============================================================================
       function showFileUpload() {
         document.getElementById("uploadArea").style.display = "block";
         document.getElementById("ipCameraConfig").style.display = "none";
         stopAllMediaSources();
         mediaSourceType = "file";
-        addLog("切换到文件上传模�?, "info");
+        addLog("切换到文件上传模�?, "info");
       }
 
       async function startWebcam() {
@@ -1068,9 +1331,9 @@
         mediaSourceType = "webcam";
 
         try {
-          addLog("正在请求摄像头访问权�?..", "info");
+          addLog("正在请求摄像头访问权�?..", "info");
 
-          // 请求摄像头权�?          webcamStream = await navigator.mediaDevices.getUserMedia({
+          // 请求摄像头权�?          webcamStream = await navigator.mediaDevices.getUserMedia({
             video: {
               width: { ideal: 1280 },
               height: { ideal: 720 },
@@ -1105,8 +1368,8 @@
           document.getElementById("btnInitialize").disabled = false;
           document.getElementById("btnStop").disabled = false;
         } catch (error) {
-          console.error("摄像头访问失�?", error);
-          addLog(`摄像头访问失�? ${error.message}`, "error");
+          console.error("摄像头访问失�?", error);
+          addLog(`摄像头访问失�? ${error.message}`, "error");
           alert(
             "无法访问摄像头。请确保：\n1. 已授予摄像头权限\n2. 摄像头未被其他程序占用\n3. 使用HTTPS或localhost访问"
           );
@@ -1116,13 +1379,13 @@
       function drawWebcamFrame() {
         if (!isPlaying || !webcamVideo || mediaSourceType !== "webcam") return;
 
-        // 绘制当前�?        ctx.drawImage(webcamVideo, 0, 0, canvas.width, canvas.height);
+        // 绘制当前�?        ctx.drawImage(webcamVideo, 0, 0, canvas.width, canvas.height);
 
         // 如果已初始化跟踪，调用API
         if (trackingInitialized) {
           processWebcamFrame();
         } else {
-          // 未初始化，重绘标�?          points.forEach((p) => drawPoint(p.x, p.y, p.label));
+          // 未初始化，重绘标�?          points.forEach((p) => drawPoint(p.x, p.y, p.label));
           boxes.forEach((b) => drawBox(b.x1, b.y1, b.x2, b.y2));
         }
 
@@ -1160,7 +1423,7 @@
         document.getElementById("uploadArea").style.display = "none";
         document.getElementById("ipCameraConfig").style.display = "block";
         stopAllMediaSources();
-        addLog("切换到IP摄像头模�?, "info");
+        addLog("切换到IP摄像头模�?, "info");
       }
 
       async function connectIPCamera() {
@@ -1172,14 +1435,14 @@
         }
 
         mediaSourceType = "ipcamera";
-        addLog(`正在连接IP摄像�? ${url}`, "info");
+        addLog(`正在连接IP摄像�? ${url}`, "info");
 
         try {
-          // 通过WebSocket连接后端，后端处理RTSP�?          const wsUrl = `ws://${window.location.host}/ws/video`;
+          // 通过WebSocket连接后端，后端处理RTSP�?          const wsUrl = `ws://${window.location.host}/ws/video`;
           ipCameraWs = new WebSocket(wsUrl);
 
           ipCameraWs.onopen = () => {
-            addLog("WebSocket连接已建�?, "success");
+            addLog("WebSocket连接已建�?, "success");
             // 发送IP摄像头地址
             ipCameraWs.send(
               JSON.stringify({
@@ -1217,7 +1480,7 @@
               };
               img.src = "data:image/jpeg;base64," + data.frame;
             } else if (data.type === "error") {
-              addLog(`IP摄像头错�? ${data.message}`, "error");
+              addLog(`IP摄像头错�? ${data.message}`, "error");
               alert(`连接失败: ${data.message}`);
             }
           };
@@ -1231,7 +1494,7 @@
           };
 
           ipCameraWs.onclose = () => {
-            addLog("WebSocket连接已关�?, "warning");
+            addLog("WebSocket连接已关�?, "warning");
             updateStatus("idle", "连接已断开");
           };
 
@@ -1239,14 +1502,14 @@
           document.getElementById("btnInitialize").disabled = false;
           document.getElementById("btnStop").disabled = false;
         } catch (error) {
-          console.error("连接IP摄像头失�?", error);
+          console.error("连接IP摄像头失�?", error);
           addLog(`连接失败: ${error.message}`, "error");
           alert("连接失败: " + error.message);
         }
       }
 
       function stopAllMediaSources() {
-        // 停止摄像�?        if (webcamStream) {
+        // 停止摄像�?        if (webcamStream) {
           webcamStream.getTracks().forEach((track) => track.stop());
           webcamStream = null;
         }
@@ -1278,10 +1541,10 @@
         trackingInitialized = false;
         currentFrame = 0;
 
-        updateStatus("idle", "等待初始�?);
+        updateStatus("idle", "等待初始�?);
       }
 
-      // 初始化提示文�?      updateInstructions();
+      // 初始化提示文�?      updateInstructions();
     </script>
   </body>
 </html>
